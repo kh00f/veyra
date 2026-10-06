@@ -26,10 +26,12 @@ for every target you add to an engagement.
 ## Install
 
     npm install
+
+    curl -fsSL https://raw.githubusercontent.com/kh00f/veyra/main/install.sh | bash
     
     cp .env.example .env
 
-    curl -fsSL https://raw.githubusercontent.com/kh00f/veyra/main/install.sh | bash
+    
 
 Requires Node 22+ and (for the local model) Ollama:
 
