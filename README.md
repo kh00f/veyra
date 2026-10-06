@@ -26,7 +26,10 @@ for every target you add to an engagement.
 ## Install
 
     npm install
+    
     cp .env.example .env
+
+    curl -fsSL https://raw.githubusercontent.com/kh00f/veyra/main/install.sh | bash
 
 Requires Node 22+ and (for the local model) Ollama:
 
@@ -38,3 +41,8 @@ Requires Node 22+ and (for the local model) Ollama:
     veyra doctor
     veyra model
     veyra run --engagement example "fetch the headers of http://localhost:3000"
+
+
+<img width="1530" height="746" alt="image" src="https://github.com/user-attachments/assets/65e37b7c-30c3-4b3a-9d9c-e6ab362979bf" />
+
+    
