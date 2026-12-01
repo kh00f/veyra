@@ -3,3 +3,5 @@
 .limit-note{font:10px/1.6 var(--sans);color:#8a9aa0;margin:0 0 15px}
 
 .report-note{font:13px/1.65 var(--sans);color:#607780;margin:0 0 16px;max-width:680px}
+
+.mobile-sign-out{display:none}@media(max-width:900px){.mobile-sign-out{display:inline-block;margin-left:auto}}

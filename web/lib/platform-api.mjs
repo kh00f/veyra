@@ -13,7 +13,7 @@ const fail = (status, message) => { throw new ApiError(status, message); };
 function str(value, label, max = 500) { if (typeof value !== 'string' || !value.trim() || value.trim().length > max) fail(400, `Invalid ${label}.`); return value.trim(); }
 function email(value) { const v = str(value, 'email', 254).toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(400,'Invalid email.'); return v; }
 function uuid(value) { if (typeof value !== 'string' || !UUID.test(value)) fail(400, 'Invalid identifier.'); return value; }
-function cookieHeader(name, value, {httpOnly = false, maxAge = 43200} = {}) { return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}`; }
+function cookieHeader(name, value, {httpOnly = false, maxAge = 43200, partitioned = false} = {}) { return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; SameSite=${partitioned ? 'None; Partitioned' : 'Strict'}${httpOnly ? '; HttpOnly' : ''}`; }
 function cookies(req) {
   const out = Object.create(null), duplicates = new Set();
   for (const piece of String(req.headers.cookie || '').split(';')) { const pos = piece.indexOf('='); if (pos < 0) continue; const name = piece.slice(0,pos).trim(), value = piece.slice(pos+1).trim(); if (Object.hasOwn(out,name)) duplicates.add(name); else out[name] = value; }
@@ -70,11 +70,19 @@ function safeEqualHash(value, expected) {
   return timingSafeEqual(Buffer.from(hash(value),'hex'), Buffer.from(expected,'hex'));
 }
 
-export function createPlatformHandler({ tenantPool, opsPool, appOrigin }) {
+export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embeddedPreview = false }) {
   const ops = opsPool ? createOperationsStore(opsPool) : null;
   if (appOrigin) {
     const origin = new URL(appOrigin);
     if (origin.origin !== appOrigin || origin.username || origin.password || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost','127.0.0.1'].includes(origin.hostname)))) throw new Error('APP_ORIGIN must be an HTTPS origin, or HTTP localhost for development.');
+  }
+  // Opt-in, sandbox-only accommodation for browsers that block third-party
+  // cookies in an embedded preview. Production keeps SameSite=Strict. Exact
+  // origin, host-only Secure cookies and CSRF validation remain mandatory.
+  if (embeddedPreview && (process.env.NODE_ENV === 'production' || !/^https:\/\/\d+-[a-z0-9-]+\.e2b\.app$/.test(appOrigin || ''))) throw new Error('Embedded preview cookies require a non-production E2B HTTPS origin.');
+  function sessionCookies(sessionToken, csrfToken, maxAge = 43200) {
+    const expired = embeddedPreview ? [cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})] : [];
+    return [...expired,cookieHeader(SESSION,sessionToken,{httpOnly:true,maxAge,partitioned:embeddedPreview}),cookieHeader(CSRF,csrfToken,{maxAge,partitioned:embeddedPreview})];
   }
   async function session(req) {
     const jar = cookies(req); if (!TOKEN.test(jar[SESSION] || '')) return null;
@@ -129,7 +137,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin }) {
           await db.query("INSERT INTO web_sessions (token_hash,csrf_hash,user_id,expires_at) VALUES ($1,$2,$3,now()+interval '12 hours')", [hash(sessionToken),hash(csrfToken),account.id]);
           await event(db, account.id, 'auth.login', account.tenant_id, account.id);
         });
-        reply(res,200,{ok:true,mustChangePassword:account.must_change_password},{'Set-Cookie':[cookieHeader(SESSION,sessionToken,{httpOnly:true}),cookieHeader(CSRF,csrfToken)]}); return true;
+        reply(res,200,{ok:true,mustChangePassword:account.must_change_password},{'Set-Cookie':sessionCookies(sessionToken,csrfToken)}); return true;
       }
       if (path === '/api/auth/me' && req.method === 'GET') {
         const actor = await requireActor(req,{allowPasswordChange:true});
@@ -139,7 +147,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin }) {
         const actor = await requireActor(req,{allowPasswordChange:true,write:true}); await body(req);
         const sessionToken = cookies(req)[SESSION];
         await ops.transaction(async db => { await db.query('UPDATE web_sessions SET revoked_at=now() WHERE token_hash=$1 AND user_id=$2', [hash(sessionToken),actor.id]); await event(db,actor.id,'auth.logout',actor.tenant_id,actor.id); });
-        reply(res,200,{ok:true},{'Set-Cookie':[cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})]}); return true;
+        reply(res,200,{ok:true},{'Set-Cookie':sessionCookies('','',0)}); return true;
       }
       if (path === '/api/auth/change-password' && req.method === 'POST') {
         const actor = await requireActor(req,{allowPasswordChange:true,write:true}); const input = await body(req);
@@ -156,7 +164,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin }) {
           await db.query('UPDATE web_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[actor.id]);
           await event(db,actor.id,'auth.password_change',actor.tenant_id,actor.id);
         });
-        reply(res,200,{ok:true},{'Set-Cookie':[cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})]}); return true;
+        reply(res,200,{ok:true},{'Set-Cookie':sessionCookies('','',0)}); return true;
       }
       if (path.startsWith('/api/client/')) {
         const actor = await requireActor(req,{roles:['client'],write:req.method === 'POST'});

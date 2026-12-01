@@ -10,7 +10,7 @@ before(async () => {
   const port = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
   base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, PORT: String(port) }; delete env.DATABASE_URL; delete env.OPERATIONS_DATABASE_URL; delete env.APP_ORIGIN;
+  const env = { ...process.env, PORT: String(port) }; delete env.DATABASE_URL; delete env.OPERATIONS_DATABASE_URL; delete env.APP_ORIGIN; delete env.VEYRA_EMBEDDED_PREVIEW;
   child = spawn(process.execPath, ['server.mjs'], { cwd: new URL('..', import.meta.url), env, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server did not start')), 5000);
@@ -57,9 +57,9 @@ test('serves the illustrative operations and scripted FAQ assets', async () => {
 
 
 test('portal is served but account APIs fail closed when unconfigured', async () => {
-  const page = await fetch(base + '/portal'); assert.equal(page.status, 200); const html = await page.text(); assert.match(html, /Invitation only/i); assert.match(html, /portal\.js\?v=2/);
+  const page = await fetch(base + '/portal'); assert.equal(page.status, 200); const html = await page.text(); assert.match(html, /Invitation only/i); assert.match(html, /portal\.js\?v=2/); assert.match(html, /portal\.css\?v=2/); assert.match(html, /mobile-sign-out/);
   const me = await fetch(base + '/api/auth/me'); assert.equal(me.status, 503); assert.match((await me.json()).error, /not configured/);
-  for (const asset of ['/portal.js?v=2', '/portal.css']) {
+  for (const asset of ['/portal.js?v=2', '/portal.css?v=2']) {
     const res = await fetch(base + asset); assert.equal(res.status, 200); assert.equal(res.headers.get('cache-control'), 'no-cache');
   }
 });

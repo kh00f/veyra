@@ -8,7 +8,7 @@ import { createPlatformHandler } from './lib/platform-api.mjs';
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 3000, max: 5 }) : null;
 const opsPool = process.env.OPERATIONS_DATABASE_URL ? new Pool({ connectionString: process.env.OPERATIONS_DATABASE_URL, connectionTimeoutMillis: 3000, max: 5 }) : null;
-const accountApi = createPlatformHandler({tenantPool:pool,opsPool,appOrigin:process.env.APP_ORIGIN});
+const accountApi = createPlatformHandler({tenantPool:pool,opsPool,appOrigin:process.env.APP_ORIGIN,embeddedPreview:process.env.VEYRA_EMBEDDED_PREVIEW === '1'});
 const port = Number(process.env.PORT || 3000);
 const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/portal', ['portal.html', 'text/html; charset=utf-8']], ['/portal.css', ['portal.css', 'text/css; charset=utf-8']], ['/portal.js', ['portal.js', 'text/javascript; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']], ['/ops.css', ['ops.css', 'text/css; charset=utf-8']], ['/ops.js', ['ops.js', 'text/javascript; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/cinematic.js', ['cinematic.js', 'text/javascript; charset=utf-8']], ['/vendor/lenis.mjs', ['../node_modules/lenis/dist/lenis.mjs', 'text/javascript; charset=utf-8']], ['/favicon.svg', ['favicon.svg', 'image/svg+xml']], ['/og.png', ['og.png', 'image/png']]]);
 const requests = new Map();

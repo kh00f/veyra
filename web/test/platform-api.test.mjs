@@ -74,6 +74,31 @@ test('sign-in is protected, uses secure session cookies and fails closed', async
   assert.equal((await call('/api/staff/tenants',{method:'POST',session:admin,csrf:false,data:{}})).response.status,403);
 });
 
+test('embedded sandbox cookies are explicit, partitioned, CSRF-protected and restricted to preview origins',async()=>{
+  assert.throws(()=>createPlatformHandler({appOrigin:'https://production.example.com',embeddedPreview:true}),/non-production E2B/);
+  assert.throws(()=>createPlatformHandler({appOrigin:'http://localhost',embeddedPreview:true}),/non-production E2B/);
+  const previewOrigin='https://3000-fake-sandbox.e2b.app';
+  const oldNodeEnv=process.env.NODE_ENV;
+  try { process.env.NODE_ENV='production'; assert.throws(()=>createPlatformHandler({appOrigin:previewOrigin,embeddedPreview:true}),/non-production E2B/); }
+  finally { if(oldNodeEnv===undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV=oldNodeEnv; }
+  const handler=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:previewOrigin,embeddedPreview:true});
+  const previewServer=createServer();await new Promise(resolve=>previewServer.listen(0,'127.0.0.1',resolve));
+  previewServer.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
+  const url=`http://127.0.0.1:${previewServer.address().port}`;
+  try {
+    const result=await fetch(url+'/api/auth/login',{method:'POST',headers:{origin:previewOrigin,'content-type':'application/json'},body:JSON.stringify({email:'admin@example.test',password:adminPassword})});
+    assert.equal(result.status,200);const headers=result.headers.getSetCookie();assert.equal(headers.length,4);
+    assert.ok(headers.slice(0,2).every(h=>/Max-Age=0/.test(h)&&/SameSite=Strict/.test(h)));
+    const active=headers.slice(2);assert.ok(active.every(h=>/Secure/.test(h)&&/SameSite=None/.test(h)&&/Partitioned/.test(h)));assert.match(active[0],/HttpOnly/);
+    const cookie=active.map(c=>c.split(';')[0]).join('; '),csrf=active[1].split(';')[0].split('=')[1];
+    assert.equal((await fetch(url+'/api/auth/me',{headers:{cookie}})).status,200);
+    assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:previewOrigin,'content-type':'application/json'},body:'{}'})).status,403);
+    assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:'https://evil.example','x-csrf-token':csrf,'content-type':'application/json'},body:'{}'})).status,403);
+    const logout=await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:previewOrigin,'x-csrf-token':csrf,'content-type':'application/json'},body:'{}'});
+    assert.equal(logout.status,200);assert.equal(logout.headers.getSetCookie().length,4);assert.ok(logout.headers.getSetCookie().every(h=>/Max-Age=0/.test(h)));
+  } finally {await new Promise(resolve=>previewServer.close(resolve));}
+});
+
 test('admin provisions isolated clients, who must change initial passwords',async()=>{
   let result=await provision('Tenant A','a@example.test');assert.equal(result.response.status,201);tenantA=result.data.tenant.id;clientAId=result.data.tenant.userId;
   result=await provision('Tenant B','b@example.test');assert.equal(result.response.status,201);tenantB=result.data.tenant.id;
