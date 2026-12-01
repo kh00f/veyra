@@ -1,0 +1,230 @@
+(() => {
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
+  const message = $('#message'), notice = $('#auth-notice');
+  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null;
+  // Cookies are shared across tabs; clear displayed tenant data if another tab
+  // signs in or out, then re-check the current server-side session.
+  const sessionChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('veyra-session') : null;
+  function notifySessionChange() {
+    if (sessionChannel) sessionChannel.postMessage('changed');
+    else { try { localStorage.setItem('veyra-session-change', String(Date.now()) + Math.random()); } catch {} }
+  }
+  function otherTabChanged() { authView(); boot(); }
+  if (sessionChannel) sessionChannel.addEventListener('message', event => { if (event.data === 'changed') otherTabChanged(); });
+  else window.addEventListener('storage', event => { if (event.key === 'veyra-session-change') otherTabChanged(); });
+  function showMessage(text, success = false) { message.textContent = text; message.classList.toggle('success',success); message.hidden = false; }
+  function showNotice(text, success = false) { notice.textContent = text; notice.classList.toggle('success',success); notice.hidden = false; }
+  function hideMessage() { message.hidden = true; message.textContent = ''; }
+  function cookie(name) { const piece = document.cookie.split('; ').find(item => item.startsWith(`${name}=`)); return piece ? piece.slice(name.length + 1) : ''; }
+  async function api(path, {method='GET',data} = {}) {
+    const headers = {};
+    if (method === 'POST') { headers['content-type']='application/json'; headers['x-csrf-token']=cookie('__Host-veyra_csrf'); }
+    const requestEpoch = epoch;
+    const response = await fetch(path,{method,headers,credentials:'same-origin',body:method === 'POST' ? JSON.stringify(data ?? {}) : undefined});
+    const result = await response.json();
+    if (requestEpoch !== epoch) { const error = new Error('Request cancelled.'); error.cancelled = true; throw error; }
+    if (!response.ok) { const error = new Error(result.error || 'Request failed.'); error.status=response.status; throw error; }
+    return result;
+  }
+  function clearWorkspace() {
+    ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements'].forEach(id => document.getElementById(id).replaceChildren());
+    selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
+    ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
+    ['client-detail-title','staff-detail-title','user-email','user-role','metric-reviews','metric-leads','metric-tenants'].forEach(id => { document.getElementById(id).textContent = ''; });
+    $$('form',workspace).forEach(form => form.reset());
+    $('#seat-tenant').replaceChildren(new Option('Select an organization',''));
+    const changeError=$('#change-error'); if (changeError) changeError.remove();
+    $('#change-form').reset(); $('#login-form').reset(); hideMessage();
+  }
+  function authView() { epoch++; clearWorkspace(); authScreen.hidden=false; changeScreen.hidden=true; workspace.hidden=true; user=null; currentView=''; }
+  function changeView() { authScreen.hidden=true; changeScreen.hidden=false; workspace.hidden=true; }
+  function workspaceView(account) {
+    epoch++; clearWorkspace(); user=account; authScreen.hidden=true; changeScreen.hidden=true; workspace.hidden=false; notice.hidden=true;
+    const staff = user.role === 'admin' || user.role === 'employee';
+    $('#user-email').textContent=user.email; $('#user-role').textContent=staff ? `${user.role.toUpperCase()} / OPERATIONS` : 'CLIENT / ACCOUNT';
+    $('#workspace-kind').textContent=staff ? 'OPERATIONS' : 'CLIENT';
+    $$('[data-access]').forEach(item => { item.hidden = item.dataset.access !== (staff ? 'staff' : 'client'); });
+    $$('.admin-only').forEach(item => { item.hidden = user.role !== 'admin'; });
+    go(staff ? 'staff-overview' : 'client-overview');
+  }
+  async function boot() {
+    try { const {user:account}=await api('/api/auth/me'); if (account.mustChangePassword) { user=account; changeView(); } else workspaceView(account); }
+    catch(error) { if (error.cancelled) return; authView(); if (error.status !== 401) showNotice(error.message); }
+  }
+  async function submit(button, action, target = 'workspace') {
+    button.disabled=true;
+    try { await action(); }
+    catch(error) { if (error.cancelled) return; if (error.status === 401 && target !== 'auth') { authView(); showNotice('Your session has ended. Please sign in again.'); } else if (target === 'auth') showNotice(error.message); else if (target === 'change') { alertMessageChange(error.message); } else showMessage(error.message); }
+    finally { button.disabled=false; }
+  }
+  function alertMessageChange(text) {
+    let box=$('#change-error'); if (!box) { box=document.createElement('div'); box.id='change-error';box.className='notice';box.setAttribute('role','status'); $('#change-form').before(box); } box.textContent=text;
+  }
+  $('#login-form').addEventListener('submit', event => {
+    event.preventDefault(); const form=event.currentTarget, button=$('button[type=submit]',form); notice.hidden=true;
+    submit(button,async()=>{ const data=new FormData(form); await api('/api/auth/login',{method:'POST',data:{email:data.get('email'),password:data.get('password')}}); notifySessionChange(); form.reset(); const {user:account}=await api('/api/auth/me'); if(account.mustChangePassword){user=account;changeView();}else workspaceView(account); },'auth');
+  });
+  $('#change-form').addEventListener('submit', event => {
+    event.preventDefault(); const form=event.currentTarget, button=$('button[type=submit]',form), data=new FormData(form);
+    submit(button,async()=>{ if(data.get('newPassword')!==data.get('confirmPassword')) throw new Error('New passwords do not match.'); await api('/api/auth/change-password',{method:'POST',data:{currentPassword:data.get('currentPassword'),newPassword:data.get('newPassword')}}); notifySessionChange(); form.reset(); authView(); showNotice('Password updated. Please sign in with your new password.',true); },'change');
+  });
+  $$('.sign-out').forEach(button => button.addEventListener('click',()=>submit(button,async()=>{ await api('/api/auth/logout',{method:'POST'}); notifySessionChange(); authView(); showNotice('You have signed out.',true); },workspace.hidden ? 'change' : 'workspace')));
+  function make(tag, className, text) { const el=document.createElement(tag); if(className) el.className=className; if(text !== undefined && text !== null) el.textContent=String(text); return el; }
+  function btn(text, handler, className='row-button') { const el=make('button',className,text);el.type='button';el.addEventListener('click',handler);return el; }
+  function badge(value) { const el=make('span',`badge ${String(value).replace(/[^a-z_]/gi,'')}`,String(value).replace(/_/g,' ')); return el; }
+  function formatDate(value) { const date=new Date(value); return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(); }
+  function empty(container, text) { container.replaceChildren(make('div','empty',text)); }
+  function row(title, subtitle, status, actions=[]) { const outer=make('div','list-row'), main=make('div','list-main');main.append(make('b','',title),make('small','',subtitle));outer.append(main);const extras=make('div','list-actions');if(status) extras.append(badge(status));actions.forEach(a=>extras.append(a));outer.append(extras);return outer; }
+  function meta(label,value) { const box=make('div');box.append(make('span','',label),make('b','',value));return box; }
+  function detailBlock(label,content) { const el=make('div','detail-section');el.append(make('h3','',label),make('pre','detail-pre',content));return el; }
+  function reportAction(role,id) {
+    const box=make('div','detail-section');
+    box.append(make('h3','','Working report'),make('p','report-note','Download a confidential, point-in-time text report including all recorded finding states and evidence. It is not a completed-assessment certification.'));
+    const button=btn('Download report (.txt) ↗',()=>submit(button,async()=>{
+      const {report}=await api(`/api/${role}/engagements/${id}/report`,{method:'POST'});
+      const url=URL.createObjectURL(new Blob([report.text],{type:'text/plain;charset=utf-8'}));
+      const link=document.createElement('a');link.href=url;link.download=`veyra-report-${report.engagementId}.txt`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      showMessage('Report generated. Handle the downloaded evidence securely.',true);
+    }),'outline');
+    box.append(button);return box;
+  }
+
+  function errorText(error) { if (error.cancelled) return; if (error.status === 401) { authView();showNotice('Your session has ended. Please sign in again.'); } else showMessage(error.message); }
+  const labels={'client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
+  async function go(view) {
+    currentView=view; hideMessage(); $$('[data-screen]').forEach(section=>{section.hidden=section.dataset.screen!==view;});
+    $$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view===view)); $('#crumb').textContent=labels[view] || view.toUpperCase();
+    try { await refresh(view); } catch(error){errorText(error);}
+  }
+  $$('.nav-item').forEach(button=>button.addEventListener('click',()=>go(button.dataset.view)));
+  $$('[data-go]').forEach(button=>button.addEventListener('click',()=>go(button.dataset.go)));
+  $$('.refresh').forEach(button=>button.addEventListener('click',()=>submit(button,()=>refresh(currentView))));
+  async function refresh(view) {
+    if(view==='client-overview') return loadClient();
+    if(view==='client-agent') return loadAgentReadiness();
+    if(view==='staff-overview') return loadOverview();
+    if(view==='staff-reviews') return loadReviews();
+    if(view==='staff-leads') return loadLeads();
+    if(view==='staff-tenants') return loadTenants();
+    if(view==='staff-audit') return loadAudit();
+    if(view==='staff-team') return loadEmployees();
+  }
+  $('#engagement-form').addEventListener('submit', event=>{
+    event.preventDefault(); const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
+    const lines=value=>String(value || '').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    submit(button,async()=>{await api('/api/client/engagements',{method:'POST',data:{target:data.get('target'),inScope:lines(data.get('inScope')),outOfScope:lines(data.get('outOfScope')),authorizedBy:data.get('authorizedBy'),authorizationRef:data.get('authorizationRef'),attestation:data.get('attestation')==='on'}});form.reset();await go('client-overview');showMessage('Engagement submitted for staff review.',true);});
+  });
+  async function loadClient() {
+    const {engagements}=await api('/api/client/engagements'), container=$('#client-engagements');container.replaceChildren();
+    if(!engagements.length) return empty(container,'No engagements yet. Submit a scope to get started.');
+    engagements.forEach(eng=>container.append(row(eng.target,`CREATED ${formatDate(eng.createdAt)}  /  ${eng.id}`,eng.status,[btn('View details ↗',()=>clientDetail(eng.id))])));
+  }
+  async function loadAgentReadiness() {
+    const {engagements}=await api('/api/client/engagements'),container=$('#agent-engagements');container.replaceChildren();
+    const active=engagements.filter(eng=>eng.status==='active');
+    if(!active.length)return empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
+    active.forEach(eng=>container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})])));
+  }
+  async function clientDetail(id) {
+    try {
+      const [detail,findings,audit]=await Promise.all([api(`/api/client/engagements/${id}`),api(`/api/client/engagements/${id}/findings`),api(`/api/client/engagements/${id}/audit`)]);
+      const e=detail.engagement, container=$('#client-detail-content'); $('#client-detail-title').textContent=e.target; container.replaceChildren();
+      container.append(detailBlock('Authorization & scope',`STATUS: ${e.status}\nIN SCOPE: ${e.inScope.join(', ')}\nOUT OF SCOPE: ${e.outOfScope.join(', ') || 'None'}\nATTESTATION: ${e.attestation ? 'Confirmed' : 'Not confirmed'}\nAUTHORIZED BY: ${e.authorizedBy}\nREFERENCE: ${e.authorizationRef}`));
+      container.append(reportAction('client',e.id));
+      const f=make('div','detail-section');f.append(make('h3','','Findings'));
+      if(!findings.findings.length) f.append(make('div','empty','No findings recorded.'));
+      findings.findings.forEach(item=>{const block=make('div','detail-block');block.append(make('b','',`${item.displayId} / ${item.title}`),make('small','',`${item.severity} · ${item.state} · ${item.asset}${item.cvss ? ` · ${item.cvss}` : ''}`),make('pre','detail-pre',`${item.description}\n\nEVIDENCE\n${item.evidence.join('\n')}\n\nHISTORY\n${item.history.map(h=>`${h.state} · ${formatDate(h.at)}${h.reason ? ` · ${h.reason}` : ''}`).join('\n')}`));f.append(block);});container.append(f);
+      const a=make('div','detail-section');a.append(make('h3','','Audit trail')); if(!audit.events.length)a.append(make('div','empty','No audit events.'));
+      audit.events.forEach(event=>{const block=make('div','detail-block');block.append(make('b','',event.data?.action || event.tool || event.kind),make('small','',`${formatDate(event.ts)} · ${event.kind}`),make('pre','detail-pre',JSON.stringify(event.data ?? {allowed:event.allowed,reason:event.reason},null,2)));a.append(block);});container.append(a);
+      $('#client-detail').hidden=false;$('#client-detail').scrollIntoView({behavior:'smooth',block:'start'});
+    } catch(error){errorText(error);}
+  }
+  $('#close-client-detail').addEventListener('click',()=>{$('#client-detail').hidden=true;});
+  async function loadOverview() {
+    const [eng,leads,tenants]=await Promise.all([api('/api/staff/engagements'),api('/api/staff/leads'),api('/api/staff/tenants')]);
+    $('#metric-reviews').textContent=eng.engagements.filter(item=>item.status==='pending_review').length;
+    $('#metric-leads').textContent=leads.leads.filter(item=>item.status==='new').length;
+    $('#metric-tenants').textContent=tenants.tenants.length;
+  }
+  async function loadReviews() {
+    const {engagements}=await api('/api/staff/engagements'), container=$('#staff-engagements');container.replaceChildren();
+    if(!engagements.length) return empty(container,'No engagement requests yet.');
+    engagements.forEach(e=>{
+      const card=make('article','review-card'),top=make('div','review-card-top'),title=make('div');title.append(make('span','tenant-name',e.tenant_name.toUpperCase()),make('h2','',e.target));top.append(title,badge(e.status));card.append(top);
+      const details=make('div','review-meta');details.append(meta('IN SCOPE',(e.in_scope || []).join(', ')),meta('OUT OF SCOPE',(e.out_of_scope || []).join(', ') || 'None'),meta('AUTHORIZED BY',e.authorized_by),meta('AUTHORIZATION REFERENCE',e.authorization_ref),meta('CLIENT ATTESTATION',e.authorization_attestation ? 'Confirmed at submission' : 'Not confirmed'));card.append(details);
+      const actions=make('div','review-actions');
+      if(e.status==='pending_review') {
+        const label=make('label','','REVIEW REASON'),input=make('input');input.placeholder='Document your decision';input.maxLength=2000;label.append(input);actions.append(label);
+        for(const [decision,caption,style] of [['approve','Approve scope ↗','primary'],['reject','Reject','outline']]) {
+          const button=btn(caption,()=>submit(button,async()=>{if(!input.value.trim())throw new Error('A review reason is required.'); await api(`/api/staff/engagements/${e.id}/review`,{method:'POST',data:{decision,reason:input.value}});await loadReviews();showMessage(`Engagement ${decision === 'approve' ? 'approved' : 'rejected'}.`,true);}),style);actions.append(button);
+        }
+      }
+      actions.append(btn('View findings & audit ↗',()=>staffDetail(e)));card.append(actions);container.append(card);
+    });
+  }
+  async function staffDetail(e) {
+    try { const [findings,audit]=await Promise.all([api(`/api/staff/engagements/${e.id}/findings`),api(`/api/staff/engagements/${e.id}/audit`)]); const content=$('#staff-detail-content'); content.replaceChildren();$('#staff-detail-title').textContent=`${e.tenant_name} / ${e.target}`;
+      content.append(reportAction('staff',e.id));
+      const f=make('div','detail-section');f.append(make('h3','','Findings'));if(!findings.findings.length)f.append(make('div','empty','No findings recorded.'));
+      findings.findings.forEach(item=>{const block=make('div','detail-block');block.append(make('b','',`VY-${String(item.sequence_number).padStart(3,'0')} / ${item.title}`),make('small','',`${item.severity} · ${item.state} · ${item.asset}`),make('pre','detail-pre',`${item.description}\n\nEVIDENCE\n${item.evidence.join('\n')}\n\nHISTORY\n${item.history.map(h=>`${h.state} · ${formatDate(h.at)}${h.reason ? ` · ${h.reason}` : ''}`).join('\n')}`));f.append(block);});content.append(f);
+      const a=make('div','detail-section');a.append(make('h3','','Engagement audit'));if(!audit.events.length)a.append(make('div','empty','No audit events.'));audit.events.forEach(event=>{const block=make('div','detail-block');block.append(make('b','',event.data?.action || event.tool || event.kind),make('small','',`${formatDate(event.ts)} · ${event.kind}`),make('pre','detail-pre',JSON.stringify(event.data ?? {allowed:event.allowed,reason:event.reason},null,2)));a.append(block);});content.append(a);$('#staff-detail').hidden=false;$('#staff-detail').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){errorText(error);}
+  }
+  $('#close-staff-detail').addEventListener('click',()=>{$('#staff-detail').hidden=true;});
+  async function loadLeads() {
+    const {leads}=await api('/api/staff/leads'),container=$('#staff-leads');container.replaceChildren();if(!leads.length)return empty(container,'No demo requests in the queue.');
+    leads.forEach(lead=>{const card=make('article','review-card'),top=make('div','review-card-top'),title=make('div');title.append(make('span','tenant-name',`DEMO / ${formatDate(lead.created_at)}`),make('h2','',lead.company_name));top.append(title,badge(lead.status));card.append(top);
+      const info=make('div','review-meta');info.append(meta('CONTACT',`${lead.contact_name} · ${lead.contact_email}`),meta('PREFERENCE',lead.demo_preference),meta('TARGETS',lead.target_description),meta('ATTESTATION',lead.authorization_attestation ? 'Confirmed' : 'Not confirmed'));card.append(info);
+      const actions=make('div','review-actions'); if(['new','scheduled'].includes(lead.status)) {
+        for(const [status,caption] of [['scheduled','Mark scheduled'],['rejected','Reject request']]){const button=btn(caption,()=>submit(button,async()=>{await api(`/api/staff/leads/${lead.id}/status`,{method:'POST',data:{status}});await loadLeads();showMessage('Demo request updated.',true);}));actions.append(button);}
+        if(user.role==='admin') actions.append(btn('Use for provisioning ↗',async()=>{await go('staff-tenants');const form=$('#tenant-form');form.elements.name.value=lead.company_name;form.elements.email.value=lead.contact_email;form.elements.leadId.value=lead.id;form.scrollIntoView({behavior:'smooth'});}));
+      }card.append(actions);container.append(card);});
+  }
+  async function loadTenants() {
+    const {tenants}=await api('/api/staff/tenants'),container=$('#tenant-list'),select=$('#seat-tenant');container.replaceChildren();select.replaceChildren(new Option('Select an organization',''));
+    if(!tenants.length)empty(container,'No client accounts provisioned yet.');
+    tenants.forEach(tenant=>{const actions=[];if(user.role==='admin'){actions.push(btn('View seats ↗',()=>loadClientSeats(tenant)));const next=tenant.status==='active'?'suspended':'active',button=btn(next==='suspended'?'Suspend':'Reinstate',()=>submit(button,async()=>{if(!confirm(`${next === 'suspended' ? 'Suspend' : 'Reinstate'} ${tenant.name}?${next === 'suspended' ? ' Existing sessions will be revoked.' : ''}`))return;await api(`/api/staff/tenants/${tenant.id}/status`,{method:'POST',data:{status:next}});await loadTenants();showMessage('Client account updated.',true);}),next==='suspended'?'row-button danger':'row-button');actions.push(button);}container.append(row(tenant.name,`${tenant.seats} SEATS  /  ${tenant.engagements} ENGAGEMENTS  /  ${tenant.id}`,tenant.status,actions));if(tenant.status==='active')select.add(new Option(tenant.name,tenant.id));});
+  }
+  async function loadClientSeats(tenant) {
+    selectedSeatTenant=tenant.id;const requestEpoch=epoch;
+    try {
+      const {users}=await api(`/api/staff/tenants/${tenant.id}/users`);
+      if (requestEpoch!==epoch || selectedSeatTenant!==tenant.id) return;
+      const container=$('#client-seats');container.replaceChildren();$('#client-seats-title').textContent=tenant.name;$('#client-seats-panel').hidden=false;
+      if(!users.length)empty(container,'No client seats.');
+      users.forEach(seat=>{const next=seat.status==='active'?'suspended':'active';
+        const button=btn(next==='suspended'?'Suspend':'Reinstate',()=>submit(button,async()=>{
+          if(!confirm(`${next==='suspended'?'Suspend':'Reinstate'} ${seat.email}?${next==='suspended'?' Existing sessions will be revoked.':''}`))return;
+          await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/status`,{method:'POST',data:{status:next}});await loadClientSeats(tenant);showMessage('Client seat updated.',true);
+        }),next==='suspended'?'row-button danger':'row-button');container.append(row(seat.email,`CLIENT  /  CREATED ${formatDate(seat.created_at)}`,seat.status,[button]));
+      });
+      $('#client-seats-panel').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){errorText(error);}
+  }
+  $('#close-client-seats').addEventListener('click',()=>{selectedSeatTenant=null;$('#client-seats-panel').hidden=true;$('#client-seats').replaceChildren();});
+  $('#tenant-form').addEventListener('submit',event=>{event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);submit(button,async()=>{await api('/api/staff/tenants',{method:'POST',data:{name:data.get('name'),email:data.get('email'),initialPassword:data.get('initialPassword'),leadId:data.get('leadId') || null}});form.reset();await loadTenants();showMessage('Client account provisioned. Share the temporary password securely.',true);});});
+  $('#seat-form').addEventListener('submit',event=>{event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);submit(button,async()=>{await api(`/api/staff/tenants/${data.get('tenantId')}/users`,{method:'POST',data:{email:data.get('email'),initialPassword:data.get('initialPassword')}});form.reset();await loadTenants();showMessage('Client seat provisioned. Share the temporary password securely.',true);});});
+  async function loadEmployees() {
+    const {employees}=await api('/api/staff/employees'),container=$('#employee-list');container.replaceChildren();
+    if(!employees.length)return empty(container,'No employee accounts provisioned yet.');
+    employees.forEach(employee=>{
+      const next=employee.status==='active'?'suspended':'active';
+      const button=btn(next==='suspended'?'Suspend':'Reinstate',()=>submit(button,async()=>{
+        if(!confirm(`${next==='suspended'?'Suspend':'Reinstate'} ${employee.email}?${next==='suspended'?' Existing sessions will be revoked.':''}`)) return;
+        await api(`/api/staff/employees/${employee.id}/status`,{method:'POST',data:{status:next}});await loadEmployees();showMessage('Employee access updated.',true);
+      }),next==='suspended'?'row-button danger':'row-button');
+      container.append(row(employee.email,`EMPLOYEE  /  CREATED ${formatDate(employee.created_at)}`,employee.status,[button]));
+    });
+  }
+  $('#employee-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
+    submit(button,async()=>{await api('/api/staff/employees',{method:'POST',data:{email:data.get('email'),initialPassword:data.get('initialPassword')}});form.reset();await loadEmployees();showMessage('Employee provisioned. Share the temporary password securely.',true);});
+  });
+  async function loadAudit() {
+    const result=await api('/api/staff/audit'),container=$('#staff-audit');container.replaceChildren();const events=[...result.events.map(event=>({title:event.action,subtitle:`PLATFORM · ${formatDate(event.ts)} · ${event.tenant_id || 'GLOBAL'}`,ts:event.ts})),...result.engagementEvents.map(event=>({title:event.data?.action || event.tool || event.kind,subtitle:`ENGAGEMENT · ${formatDate(event.ts)} · ${event.tenant_id}`,ts:event.ts}))].sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+    if(!events.length)return empty(container,'No events recorded yet.');events.forEach(event=>container.append(row(event.title,event.subtitle,null)));
+  }
+  boot();
+})();

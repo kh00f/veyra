@@ -1,0 +1,220 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { hashPassword } from '../lib/passwords.mjs';
+import { createPlatformHandler, createOperationsStore } from '../lib/platform-api.mjs';
+
+let db, server, base, origin, admin, clientA, clientB, tenantA, tenantB, engagementId, clientAId;
+const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const employeeId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const leadId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const adminPassword = 'a-secure-admin-password';
+let queue = Promise.resolve();
+// Serialize this embedded test connection and use real Postgres roles/RLS.
+function pool(role) {
+  return {async connect() {
+    const previous = queue; let unlock; queue = new Promise(resolve => { unlock = resolve; }); await previous;
+    try { await db.exec(`SET ROLE ${role}`); } catch (e) { unlock(); throw e; }
+    return { query:(sql,args)=>db.query(sql,args), release() { db.exec('RESET ROLE').then(unlock, unlock); } };
+  }};
+}
+async function call(path,{method='GET',data,session,csrf=true,requestOrigin=origin}={}) {
+  const headers = {origin:requestOrigin};
+  if (method === 'POST') headers['content-type']='application/json';
+  if (session) { headers.cookie=session.cookie; if (csrf) headers['x-csrf-token']=session.csrf; }
+  const response = await fetch(base+path,{method,headers,body:method === 'POST' ? JSON.stringify(data ?? {}) : undefined});
+  return {response,data:await response.json()};
+}
+async function login(email,password) {
+  const result=await call('/api/auth/login',{method:'POST',data:{email,password}});
+  if (result.response.status !== 200) return result;
+  const cookies=result.response.headers.getSetCookie();
+  const cookie=cookies.map(c=>c.split(';')[0]).join('; ');
+  const csrf=cookies.find(c=>c.startsWith('__Host-veyra_csrf=')).split(';')[0].split('=')[1];
+  return {...result,session:{cookie,csrf},setCookies:cookies};
+}
+async function provision(name,email) {
+  return call('/api/staff/tenants',{method:'POST',session:admin,data:{name,email,initialPassword:'temporary-password-123'}});
+}
+async function changeTemporary(email) {
+  const temp=await login(email,'temporary-password-123'); assert.equal(temp.response.status,200);
+  assert.equal(temp.data.mustChangePassword,true);
+  assert.equal((await call('/api/client/engagements',{session:temp.session})).response.status,403);
+  const changed=await call('/api/auth/change-password',{method:'POST',session:temp.session,data:{currentPassword:'temporary-password-123',newPassword:'changed-password-456'}});
+  assert.equal(changed.response.status,200);
+  assert.equal((await call('/api/auth/me',{session:temp.session})).response.status,401);
+  const ready=await login(email,'changed-password-456'); assert.equal(ready.response.status,200); return ready.session;
+}
+before(async () => {
+  db=await PGlite.create();
+  for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
+  await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
+  await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
+  await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[employeeId,await hashPassword('employee-secure-password')]);
+  await db.query("INSERT INTO leads (id,company_name,contact_name,contact_email,target_description,authorization_attestation,demo_preference) VALUES ($1,'Lead Co','Contact','lead@example.test','lead.test',true,'either')",[leadId]);
+  server=createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  base=`http://127.0.0.1:${server.address().port}`; origin=base.replace('127.0.0.1','localhost');
+  const api=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:origin});
+  server.on('request',async(req,res)=>{ if (!await api(req,res)) {res.writeHead(404);res.end();} });
+});
+after(async()=>{await new Promise(resolve=>server.close(resolve));await queue;await db.close();});
+
+test('sign-in is protected, uses secure session cookies and fails closed', async()=>{
+  assert.equal((await call('/api/auth/me')).response.status,401);
+  assert.equal((await call('/api/auth/login',{method:'POST',data:{email:'admin@example.test',password:adminPassword},requestOrigin:'https://evil.example'})).response.status,403);
+  assert.equal((await login('admin@example.test','wrong-password')).response.status,401);
+  const result=await login('admin@example.test',adminPassword); assert.equal(result.response.status,200); admin=result.session;
+  assert.match(result.setCookies[0],/HttpOnly/);assert.match(result.setCookies[0],/Secure/);assert.match(result.setCookies[0],/SameSite=Strict/);
+  assert.equal((await call('/api/auth/me',{session:admin})).data.user.role,'admin');
+  assert.equal((await call('/api/staff/tenants',{method:'POST',session:admin,csrf:false,data:{}})).response.status,403);
+});
+
+test('admin provisions isolated clients, who must change initial passwords',async()=>{
+  let result=await provision('Tenant A','a@example.test');assert.equal(result.response.status,201);tenantA=result.data.tenant.id;clientAId=result.data.tenant.userId;
+  result=await provision('Tenant B','b@example.test');assert.equal(result.response.status,201);tenantB=result.data.tenant.id;
+  clientA=await changeTemporary('a@example.test');clientB=await changeTemporary('b@example.test');
+  assert.equal((await call('/api/staff/tenants',{session:clientA})).response.status,403);
+  assert.equal((await call('/api/client/engagements',{session:admin})).response.status,403);
+});
+
+test('client attests, staff reviews, and tenant B cannot guess tenant A records',async()=>{
+  const engagement={target:'example.test',inScope:['example.test'],outOfScope:[],authorizedBy:'Owner',authorizationRef:'contract-1',attestation:true};
+  assert.equal((await call('/api/client/engagements',{method:'POST',session:clientA,data:{...engagement,attestation:false}})).response.status,400);
+  const created=await call('/api/client/engagements',{method:'POST',session:clientA,data:engagement}); assert.equal(created.response.status,201); engagementId=created.data.engagement.id;
+  assert.equal(created.data.engagement.status,'pending_review'); assert.equal(created.data.engagement.attestation,true);
+  assert.equal((await call(`/api/client/engagements/${engagementId}`,{session:clientB})).response.status,404);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientB})).response.status,404);
+  assert.equal((await call('/api/client/engagements',{session:clientB})).data.engagements.length,0);
+  assert.equal((await call(`/api/staff/engagements/${engagementId}/review`,{method:'POST',session:clientA,data:{decision:'approve',reason:'Reviewed'}})).response.status,403);
+  const reviewed=await call(`/api/staff/engagements/${engagementId}/review`,{method:'POST',session:admin,data:{decision:'approve',reason:'Authorization confirmed'}});
+  assert.equal(reviewed.response.status,200);assert.equal(reviewed.data.engagement.status,'active');
+  assert.equal((await call(`/api/staff/engagements/${engagementId}/review`,{method:'POST',session:admin,data:{decision:'approve',reason:'Again'}})).response.status,409);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.length,2);
+});
+
+test('suspension revokes sessions permanently, even after reinstatement',async()=>{
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/status`,{method:'POST',session:admin,data:{status:'suspended'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:clientA})).response.status,401);
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/status`,{method:'POST',session:admin,data:{status:'active'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:clientA})).response.status,401);
+  assert.equal((await login('a@example.test','changed-password-456')).response.status,200);
+});
+
+test('attempts are rate limited and no public agent route exists',async()=>{
+  for(let i=0;i<5;i++) assert.equal((await login('nobody@example.test','not-a-password')).response.status,401);
+  assert.equal((await login('nobody@example.test','not-a-password')).response.status,429);
+  assert.equal((await fetch(base+'/api/run',{method:'POST'})).status,404);
+});
+
+
+test('employee access, lead conversion and additional seats are role-gated', async()=>{
+  const result=await login('employee@example.test','employee-secure-password'); assert.equal(result.response.status,200); const employee=result.session;
+  assert.equal((await call('/api/staff/leads',{session:employee})).response.status,200);
+  assert.equal((await call(`/api/staff/engagements/${engagementId}/audit`,{session:employee})).response.status,200);
+  assert.equal((await call(`/api/staff/engagements/${engagementId}/findings`,{session:employee})).response.status,200);
+  assert.equal((await call('/api/staff/tenants',{method:'POST',session:employee,data:{name:'No',email:'no@example.test',initialPassword:'temporary-password-123'}})).response.status,403);
+  assert.equal((await call(`/api/staff/leads/${leadId}/status`,{method:'POST',session:employee,data:{status:'scheduled'}})).response.status,200);
+  const duplicate=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'a@example.test',initialPassword:'temporary-password-123',leadId}});
+  assert.equal(duplicate.response.status,409);
+  let leads=(await call('/api/staff/leads',{session:employee})).data.leads; assert.equal(leads.find(l=>l.id===leadId).status,'scheduled');
+  const converted=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'lead@example.test',initialPassword:'temporary-password-123',leadId}});
+  assert.equal(converted.response.status,201);assert.equal(Object.hasOwn(converted.data.tenant,'initialPassword'),false);
+  leads=(await call('/api/staff/leads',{session:employee})).data.leads; assert.equal(leads.find(l=>l.id===leadId).status,'converted');
+  const seat=await call(`/api/staff/tenants/${tenantB}/users`,{method:'POST',session:admin,data:{email:'seat@example.test',initialPassword:'temporary-password-123'}});
+  assert.equal(seat.response.status,201); const secondSeat=await changeTemporary('seat@example.test');
+  assert.equal((await call(`/api/client/engagements/${engagementId}`,{session:secondSeat})).response.status,404);
+  assert.ok((await call('/api/staff/audit',{session:employee})).data.engagementEvents.length >= 2);
+});
+
+
+test('admins can manage client seats only in their specified tenant',async()=>{
+  const employee=(await login('employee@example.test','employee-secure-password')).session;
+  assert.equal((await call(`/api/staff/tenants/${tenantB}/users`,{session:employee})).response.status,403);
+  const users=await call(`/api/staff/tenants/${tenantB}/users`,{session:admin});assert.equal(users.response.status,200);
+  const id=users.data.users.find(user=>user.email==='b@example.test').id;
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${id}/status`,{method:'POST',session:admin,data:{status:'suspended'}})).response.status,409);
+  assert.equal((await call(`/api/staff/tenants/${tenantB}/users/${id}/status`,{method:'POST',session:clientB,data:{status:'suspended'}})).response.status,403);
+  assert.equal((await call(`/api/staff/tenants/${tenantB}/users/${id}/status`,{method:'POST',session:admin,data:{status:'suspended'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:clientB})).response.status,401);
+  assert.equal((await login('b@example.test','changed-password-456')).response.status,401);
+  assert.equal((await call(`/api/staff/tenants/${tenantB}/users/${id}/status`,{method:'POST',session:admin,data:{status:'active'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:clientB})).response.status,401);
+  const ready=await login('b@example.test','changed-password-456');assert.equal(ready.response.status,200);clientB=ready.session;
+});
+
+test('only admins can provision and suspend employees, revoking sessions',async()=>{
+  const employee=(await login('employee@example.test','employee-secure-password')).session;
+  assert.equal((await call('/api/staff/employees',{session:employee})).response.status,403);
+  assert.equal((await call('/api/staff/employees',{method:'POST',session:employee,data:{email:'bad@example.test',initialPassword:'temporary-password-123'}})).response.status,403);
+  assert.equal((await call('/api/staff/employees',{method:'POST',session:admin,csrf:false,data:{email:'newstaff@example.test',initialPassword:'temporary-password-123'}})).response.status,403);
+  const result=await call('/api/staff/employees',{method:'POST',session:admin,data:{email:'newstaff@example.test',initialPassword:'temporary-password-123'}});
+  assert.equal(result.response.status,201); assert.equal(Object.hasOwn(result.data.employee,'initialPassword'),false);
+  const id=result.data.employee.id, temp=await login('newstaff@example.test','temporary-password-123');
+  assert.equal(temp.data.mustChangePassword,true); assert.equal((await call('/api/staff/engagements',{session:temp.session})).response.status,403);
+  assert.equal((await call('/api/auth/change-password',{method:'POST',session:temp.session,data:{currentPassword:'temporary-password-123',newPassword:'changed-password-456'}})).response.status,200);
+  const ready=(await login('newstaff@example.test','changed-password-456')).session;
+  assert.equal((await call('/api/staff/engagements',{session:ready})).response.status,200);
+  assert.equal((await call(`/api/staff/employees/${id}/status`,{method:'POST',session:employee,data:{status:'suspended'}})).response.status,403);
+  assert.equal((await call(`/api/staff/employees/${adminId}/status`,{method:'POST',session:admin,data:{status:'suspended'}})).response.status,409);
+  assert.equal((await call(`/api/staff/employees/${id}/status`,{method:'POST',session:admin,data:{status:'suspended'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:ready})).response.status,401);
+  assert.equal((await login('newstaff@example.test','changed-password-456')).response.status,401);
+  assert.equal((await call(`/api/staff/employees/${id}/status`,{method:'POST',session:admin,data:{status:'active'}})).response.status,200);
+  assert.equal((await call('/api/auth/me',{session:ready})).response.status,401);
+  assert.equal((await login('newstaff@example.test','changed-password-456')).response.status,200);
+  assert.ok((await call('/api/staff/employees',{session:admin})).data.employees.some(person=>person.id===id));
+});
+
+test('legacy unattested scopes cannot be approved, but can be rejected',async()=>{
+  const legacy='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  await queue;
+  await db.query("INSERT INTO engagements (id,tenant_id,target,in_scope,out_of_scope,authorized_by,authorization_ref,created_by_user_id) VALUES ($1,$2,'legacy.test',ARRAY['legacy.test'],ARRAY[]::text[],'Owner','legacy',$3)",[legacy,tenantA,clientAId]);
+  assert.equal((await call(`/api/staff/engagements/${legacy}/review`,{method:'POST',session:admin,data:{decision:'approve',reason:'Attempt'}})).response.status,409);
+  assert.equal((await call(`/api/staff/engagements/${legacy}/review`,{method:'POST',session:admin,data:{decision:'reject',reason:'Missing attestation'}})).response.status,200);
+});
+
+
+test('reports are tenant isolated, evidence-bearing, audited, and require CSRF',async()=>{
+  const liveClient=(await login('a@example.test','changed-password-456')).session;
+  const fid='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  await queue;
+  await db.query(`INSERT INTO findings (id,tenant_id,engagement_id,sequence_number,title,state,severity,asset,description,evidence,confidence)
+    VALUES ($1,$2,$3,1,'Stored <script>','POTENTIAL','High','asset.example','Observed detail',ARRAY['evidence one','evidence two'],'medium')`,[fid,tenantA,engagementId]);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST'})).response.status,401);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:clientB})).response.status,404);
+  const employee=(await login('employee@example.test','employee-secure-password')).session;
+  const emptyReport=await call('/api/staff/engagements/dddddddd-dddd-4ddd-8ddd-dddddddddddd/report',{method:'POST',session:employee});
+  assert.equal(emptyReport.response.status,200);assert.equal(emptyReport.data.report.findingCount,0);assert.match(emptyReport.data.report.text,/does not establish that the target is secure/);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:liveClient,csrf:false})).response.status,403);
+  assert.equal((await call(`/api/staff/engagements/${engagementId}/report`,{method:'POST',session:liveClient})).response.status,403);
+  const result=await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:liveClient});
+  assert.equal(result.response.status,200);assert.equal(result.response.headers.get('cache-control'),'no-store');
+  assert.equal(result.data.report.findingCount,1);
+  for (const value of ['Stored <script>','POTENTIAL','evidence one','evidence two','not confirmed vulnerabilities','Tenant A','example.test']) assert.ok(result.data.report.text.includes(value),value);
+  const staff=(await call(`/api/staff/engagements/${engagementId}/report`,{method:'POST',session:admin}));assert.equal(staff.response.status,200);assert.match(staff.data.report.text,/evidence one/);
+  const audit=(await call(`/api/client/engagements/${engagementId}/audit`,{session:liveClient})).data.events;
+  assert.equal(audit.filter(item=>item.data?.action==='report.generated').length,2);
+  assert.ok(audit.filter(item=>item.data?.action==='report.generated').every(item=>!JSON.stringify(item).includes('evidence one')));
+  assert.ok((await call('/api/staff/audit',{session:admin})).data.events.some(event=>event.action==='report.generated'));
+  await queue;
+  await db.query("UPDATE findings SET evidence=ARRAY[repeat('x', 4200000)] WHERE id=$1",[fid]);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:liveClient})).response.status,409);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:liveClient})).data.events.filter(item=>item.data?.action==='report.generated').length,2);
+  await queue;
+  await db.query("UPDATE findings SET evidence=ARRAY['evidence one'] WHERE id=$1",[fid]);
+  await db.query(`INSERT INTO findings (id,tenant_id,engagement_id,sequence_number,title,severity,asset,description,evidence,confidence)
+    SELECT md5('reporttest'||n)::uuid,$1,$2,n,'Finding','Low','asset','description',ARRAY['proof'],'low' FROM generate_series(2,1001) n`,[tenantA,engagementId]);
+  assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:liveClient})).response.status,409);
+});
+
+test('expired sessions and unsafe operations roles fail closed',async()=>{
+  await queue;
+  await db.query("UPDATE web_sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1",[adminId]);
+  assert.equal((await call('/api/auth/me',{session:admin})).response.status,401);
+  await assert.rejects(createOperationsStore(pool('veyra_runtime')).transaction(async()=>{}),/operations database role is unsafe/);
+});

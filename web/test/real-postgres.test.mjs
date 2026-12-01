@@ -1,0 +1,95 @@
+// Opt-in integration against a fresh, disposable PostgreSQL *cluster* only.
+// The test creates roles and schema and intentionally does not delete anything.
+// Never point this at a shared, production, or pre-existing cluster.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import pg from 'pg';
+import { createPlatformHandler } from '../lib/platform-api.mjs';
+import { hashPassword } from '../lib/passwords.mjs';
+
+const enabled=process.env.VEYRA_DISPOSABLE_POSTGRES === '1' && !!process.env.VEYRA_TEST_DATABASE_URL;
+
+test('disposable PostgreSQL: migrations, real roles, authentication, isolation and concurrent suspension', {skip:!enabled, timeout:60000}, async()=>{
+  const connectionString=process.env.VEYRA_TEST_DATABASE_URL;
+  const admin=new pg.Client({connectionString}); await admin.connect();
+  let server, tenantPool, opsPool;
+  try {
+    const guard=(await admin.query(`SELECT
+      (SELECT count(*)::int FROM pg_roles WHERE rolname IN ('veyra_runtime','veyra_ops_runtime')) AS roles,
+      (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) AS objects`)).rows[0];
+    if (guard.roles || guard.objects) throw new Error('Refusing to run: the disposable cluster must have no VEYRA roles or public schema objects.');
+    const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
+    await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
+    await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
+    tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
+    const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
+    await admin.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
+    await admin.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(password)]);
+    server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,origin=base.replace('127.0.0.1','localhost');
+    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
+    async function call(path,{method='GET',data,session}={}) {
+      const headers={origin};if(method==='POST')headers['content-type']='application/json';
+      if(session){headers.cookie=session.cookie;headers['x-csrf-token']=session.csrf;}
+      const response=await fetch(base+path,{method,headers,body:method==='POST'?JSON.stringify(data??{}):undefined});return {status:response.status,data:await response.json(),response};
+    }
+    async function login(email,password) {
+      const r=await call('/api/auth/login',{method:'POST',data:{email,password}});
+      if(r.status===200){const cookies=r.response.headers.getSetCookie();r.session={cookie:cookies.map(c=>c.split(';')[0]).join('; '),csrf:cookies.find(c=>c.startsWith('__Host-veyra_csrf=')).split(';')[0].split('=')[1]};}return r;
+    }
+    const root=await login('admin@example.test',password);assert.equal(root.status,200);const staff=root.session;
+    const tenantA=await call('/api/staff/tenants',{method:'POST',session:staff,data:{name:'Real PG tenant A',email:'a@example.test',initialPassword:'temporary-password-123'}});assert.equal(tenantA.status,201);
+    const tenantB=await call('/api/staff/tenants',{method:'POST',session:staff,data:{name:'Real PG tenant B',email:'b@example.test',initialPassword:'temporary-password-123'}});assert.equal(tenantB.status,201);
+    async function client(email){const temp=await login(email,'temporary-password-123');assert.equal(temp.status,200);assert.equal(temp.data.mustChangePassword,true);assert.equal((await call('/api/auth/change-password',{method:'POST',session:temp.session,data:{currentPassword:'temporary-password-123',newPassword:'personal-password-456'}})).status,200);const ready=await login(email,'personal-password-456');assert.equal(ready.status,200);return ready.session;}
+    const a=await client('a@example.test'),b=await client('b@example.test');
+    const eng=await call('/api/client/engagements',{method:'POST',session:a,data:{target:'example.test',inScope:['example.test'],outOfScope:[],authorizedBy:'Owner',authorizationRef:'contract',attestation:true}});assert.equal(eng.status,201);
+    const eid=eng.data.engagement.id;assert.equal((await call(`/api/client/engagements/${eid}`,{session:b})).status,404);
+    assert.equal((await call(`/api/staff/engagements/${eid}/review`,{method:'POST',session:staff,data:{decision:'approve',reason:'Reviewed'}})).status,200);
+    assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:a})).status,200);
+    assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:b})).status,404);
+    const employee=await call('/api/staff/employees',{method:'POST',session:staff,data:{email:'employee@example.test',initialPassword:'temporary-password-123'}});assert.equal(employee.status,201);
+    const e=await login('employee@example.test','temporary-password-123');assert.equal(e.status,200);
+    assert.equal((await call('/api/auth/change-password',{method:'POST',session:e.session,data:{currentPassword:'temporary-password-123',newPassword:'employee-password-456'}})).status,200);
+    const id=employee.data.employee.id;
+    for(let i=0;i<3;i++){
+      await admin.query('DELETE FROM login_rate_limits');
+      const [attempt,suspend]=await Promise.all([login('employee@example.test','employee-password-456'),call(`/api/staff/employees/${id}/status`,{method:'POST',session:staff,data:{status:'suspended'}})]);
+      assert.equal(suspend.status,200);assert.ok([200,401].includes(attempt.status));
+      if(attempt.session)assert.equal((await call('/api/auth/me',{session:attempt.session})).status,401);
+      assert.equal(Number((await admin.query('SELECT count(*) FROM web_sessions WHERE user_id=$1 AND revoked_at IS NULL',[id])).rows[0].count),0);
+      assert.equal((await call(`/api/staff/employees/${id}/status`,{method:'POST',session:staff,data:{status:'active'}})).status,200);
+    }
+    await admin.query('DELETE FROM login_rate_limits');
+    const current=await login('employee@example.test','employee-password-456');assert.equal(current.status,200);
+    const [oldLogin,passwordChange]=await Promise.all([
+      login('employee@example.test','employee-password-456'),
+      call('/api/auth/change-password',{method:'POST',session:current.session,data:{currentPassword:'employee-password-456',newPassword:'employee-new-password-789'}}),
+    ]);
+    assert.equal(passwordChange.status,200);assert.ok([200,401].includes(oldLogin.status));
+    if(oldLogin.session) assert.equal((await call('/api/auth/me',{session:oldLogin.session})).status,401);
+    assert.equal((await login('employee@example.test','employee-password-456')).status,401);
+    assert.equal((await login('employee@example.test','employee-new-password-789')).status,200);
+    const tenantId=tenantB.data.tenant.id, clientId=tenantB.data.tenant.userId;
+    for(let i=0;i<3;i++){
+      await admin.query('DELETE FROM login_rate_limits');
+      const [attempt,suspend]=await Promise.all([login('b@example.test','personal-password-456'),call(`/api/staff/tenants/${tenantId}/users/${clientId}/status`,{method:'POST',session:staff,data:{status:'suspended'}})]);
+      assert.equal(suspend.status,200);assert.ok([200,401].includes(attempt.status));
+      if(attempt.session)assert.equal((await call('/api/auth/me',{session:attempt.session})).status,401);
+      assert.equal(Number((await admin.query('SELECT count(*) FROM web_sessions WHERE user_id=$1 AND revoked_at IS NULL',[clientId])).rows[0].count),0);
+      assert.equal((await call(`/api/staff/tenants/${tenantId}/users/${clientId}/status`,{method:'POST',session:staff,data:{status:'active'}})).status,200);
+    }
+    await admin.query('DELETE FROM login_rate_limits');
+    const [tenantLogin,tenantSuspension]=await Promise.all([login('b@example.test','personal-password-456'),call(`/api/staff/tenants/${tenantId}/status`,{method:'POST',session:staff,data:{status:'suspended'}})]);
+    assert.equal(tenantSuspension.status,200);assert.ok([200,401].includes(tenantLogin.status));
+    if(tenantLogin.session)assert.equal((await call('/api/auth/me',{session:tenantLogin.session})).status,401);
+    assert.equal(Number((await admin.query('SELECT count(*) FROM web_sessions WHERE user_id=$1 AND revoked_at IS NULL',[clientId])).rows[0].count),0);
+    assert.equal((await call(`/api/staff/tenants/${tenantId}/status`,{method:'POST',session:staff,data:{status:'active'}})).status,200);
+    assert.equal((await call('/api/auth/me',{session:a})).status,200);
+    // No tenant context means forced RLS exposes no rows on a pooled connection.
+    const runtime=await tenantPool.connect();try{assert.equal((await runtime.query('SELECT * FROM engagements')).rows.length,0);}finally{runtime.release();}
+  } finally { if(server)await new Promise(r=>server.close(r)); if(tenantPool)await tenantPool.end();if(opsPool)await opsPool.end();await admin.end(); }
+});

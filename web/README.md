@@ -1,0 +1,96 @@
+# VEYRA web platform
+
+This independent web application does not modify or run the CLI. It provides the public landing page and demo-request intake, plus an admin-provisioned client and staff portal at `/portal`. Requests for assisted and sandbox demos are leads for human review, **not scans or automatic sandbox provisioning**.
+
+The portal supports client engagement requests with authorization attestation, staff approval or rejection, tenant-scoped findings and audit views, staff lead review, and administrator provisioning of organizations, client seats and employee accounts. Admins can suspend individual client seats, employees, or whole organizations; suspension revokes their sessions. New accounts must change their temporary password. There is no self-registration, billing, worker, live agent, or execution endpoint. Stored agent-session and approval tables are shapes only, not an enforcement mechanism.
+
+## Preview without a database
+
+Node 22+ is required:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+The site listens on `0.0.0.0:3000`; set `PORT` to change it. Without the database settings, the landing page and sign-in screen are visible, while lead submission and account APIs return an explicit unavailable response. There are no default credentials or sample accounts.
+
+## Database and first administrator
+
+For a **new dedicated PostgreSQL database**, a DBA must first create the following separate LOGIN roles and grant database connection privileges. Manage passwords outside this repository and use a secure database connection:
+
+- `veyra_runtime`: `NOINHERIT NOBYPASSRLS`, non-superuser, no create-role/create-database/replication privileges, no privileged-role memberships and no ownership of application tables. This connection submits public leads and serves tenant-scoped client data.
+- `veyra_ops_runtime`: `NOINHERIT BYPASSRLS`, non-superuser, no create-role/create-database/replication privileges, no privileged-role memberships and no ownership of application tables. This **privileged server-only** connection authenticates users and supports staff oversight. Never grant this role to `veyra_runtime` or expose its credentials to a browser.
+
+For example, a DBA can create roles without embedding passwords in SQL, then provision credentials securely using their normal secret-management procedure:
+
+```sql
+CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+-- Grant CONNECT on the dedicated database to each role; restrict network and schema access.
+```
+
+Create the database and apply the migrations **once, in order**, using a separate, appropriately privileged migration connection that owns the tables. Back up an existing database and test its migration path first. These files are not a migration runner and are not generally repeatable:
+
+```sh
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/001_leads.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_tenant_foundation.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/003_runtime_grants.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/004_auth_staff.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/005_operations_grants.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/006_engagement_attestation.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/007_staff_management.sql
+```
+
+Existing engagements created before migration 006 are marked unattested; staff cannot approve them. Reject them and have the client submit a new request with attestation. The database roles must exist before their respective grants run.
+
+Set the following **server-side** environment variables (do not commit credentials):
+
+- `DATABASE_URL`: connection as `veyra_runtime`.
+- `OPERATIONS_DATABASE_URL`: connection as `veyra_ops_runtime` to the same database.
+- `APP_ORIGIN`: the exact public HTTPS origin, e.g. `https://portal.example.com`, with no trailing slash or path. It is used for origin checks. HTTP is accepted only for `localhost`/`127.0.0.1` development; Secure cookies require HTTPS except where the browser treats localhost as secure.
+
+With the migrations and roles in place, create the first administrator from a trusted interactive terminal:
+
+```sh
+OPERATIONS_DATABASE_URL="$OPERATIONS_DATABASE_URL" node scripts/bootstrap-admin.mjs admin@example.com
+```
+
+The bootstrap prompts twice for a password without echo; passwords are not passed in command arguments. Use a strong unique password of at least 12 characters. Bootstrap is serialized and refuses to run if any administrator exists. This first password is the administrator's chosen password and is not automatically marked temporary. After signing in at `/portal`, an administrator can provision an organization and initial client seat, add seats, and provision staff employees from Staff accounts. Deliver temporary credentials through a separate secure channel; each client must change the password before accessing their workspace. No email delivery, password reset, administrator management UI, or recovery workflow is implemented.
+
+## Working reports
+
+In an engagement’s detail view, clients and authorized staff can download a confidential UTF-8 `.txt` working report. It includes the recorded scope, authorization details, finding lifecycle states, descriptions and evidence as of a single database snapshot. It does not perform scans, validate findings, certify security, or automatically change finding states. Unvalidated findings remain explicitly labeled. An empty report is not evidence of an assessment or a clean result; currently no web endpoint creates findings and no execution is enabled.
+
+Report generation requires an authenticated, CSRF-protected request and records an append-only `report.generated` event with actor, timestamp and count, not the evidence itself. The event records generation, not proof that the browser saved the file. The report exists in the response and downloaded file, not in server-side report storage; protect the browser, download location, backups and subsequent sharing. Files have no access controls once downloaded. Reports refuse rather than silently truncate above 1,000 findings or 4 MiB. PDF, signed/immutable report archives, historical versions, and human report publication/review workflows are not implemented. Real PostgreSQL snapshot and concurrency behavior requires deployment validation.
+
+## Security boundary and deployment limits
+
+`veyra_ops_runtime` bypasses row-level security and is a sensitive server boundary. The code checks its role properties and gates routes by session and role, but compromise of this connection can access cross-tenant records. Tenant RLS is defense in depth: tenant context is a PostgreSQL setting that the runtime role can set, **not authentication or protection against arbitrary SQL or a compromised server**. Server code must derive `{tenantId, userId}` exclusively from the authenticated principal. Normal runtime roles cannot alter immutable event/history rows; owners and superusers can. Restrict schema creation, database access, and secrets; audit privileged access.
+
+Sessions use hashed tokens, 12-hour Secure host-only cookies, CSRF tokens and exact-origin checks. Passwords use scrypt. Login/password attempts have database-backed limits; public lead limiting is only process-local. Behind a reverse proxy, the socket address can be the proxy rather than the end user, so the current IP-based limits can group all users and are not a sufficient abuse-control strategy. Add appropriate trusted-proxy-aware, distributed rate limiting and spam protection before internet exposure. List endpoints are capped (up to 500 records, or 200 per audit source) and are not paginated.
+
+This is **not production-ready**. Validate migrations, privileges, real PostgreSQL RLS and concurrent session/revocation behavior on the target infrastructure. Arrange independent security review, MFA, credential recovery, monitoring, retention/cleanup policies, TLS/reverse-proxy configuration, and operational incident procedures. Revocation cannot cancel a request already in flight. The default `npm test` suite uses PGlite and non-owner roles. A separate opt-in test has also passed on a disposable PostgreSQL 16.16 cluster, including migrations, role isolation, login, reports, and selected concurrent suspension/password-change cases; this is not validation of your deployment or a comprehensive concurrency/security audit.
+
+Existing CLI tools are deliberately not exposed: plan authorization and generic scope enforcement are not sufficiently enforced in the current execution path, finding evidence may be empty, and network fetch is unrestricted. Before enabling any agent work, build and independently validate a web-only execution boundary, persisted human approval, tool-layer scope and evidence enforcement, network/egress controls, tenant-scoped worker isolation and audit. The CLI continues to use its existing file store.
+
+## PostgreSQL integration test (disposable cluster only)
+
+`test/real-postgres.test.mjs` is skipped by default. It creates VEYRA roles and migrations and performs writes, so run it **only against a brand-new isolated disposable PostgreSQL cluster**, never a shared or production cluster. It requires a sufficiently privileged test connection and refuses to start if the VEYRA roles or public schema objects already exist. It does not remove created roles or schema afterward; dispose of the entire cluster when done. Set the URL using your secure local environment, then run:
+
+```sh
+VEYRA_DISPOSABLE_POSTGRES=1 node --test test/real-postgres.test.mjs
+```
+
+The test reads the connection string from `VEYRA_TEST_DATABASE_URL`; do not put real deployment secrets in test output or a committed file. Test the exact target version and configuration separately.
+
+## Offline execution-safety research
+
+`lib/execution-policy.mjs` is an isolated, test-only plan-review prototype, not an execution gate. It accepts no production tools by default, has no API or worker integration, and never contacts a target. A matching plan digest does not constitute human approval. It deliberately rejects many target/scope forms and does not enforce DNS, redirects, egress, subprocess isolation, or tool execution. See [EXECUTION_ROADMAP.md](EXECUTION_ROADMAP.md) for the remaining safety and delivery steps. The client Agent workspace displays approved scopes as readiness information only; it cannot start sessions or submit prompts. Agent execution remains disabled.
+
+## Landing-page motion
+
+The landing page uses Lenis for smooth wheel scrolling and CSS-sticky scenes whose diagrams, radar and counters are scrubbed from scroll progress. Its canvas is decorative and makes no network requests. On narrow/short viewports, if content does not fit, or with reduced motion, scenes use normal static layout. Reduced motion also skips the boot and stops the canvas. The boot can be skipped on interaction and is shown once per browser session.
+
+The operations feed and Veyra FAQ are illustrative and scripted; they are not connected to an LLM or an agent. Chat state remains in the page only and is not persisted on reload. The mascot welcome can be skipped and is shown once per browser session.

@@ -1,0 +1,349 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createTenantRepository } from './tenant-repository.mjs';
+import { buildReport, ReportLimitError } from './report.mjs';
+import { hashPassword, verifyPassword, validPassword } from './passwords.mjs';
+
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION = '__Host-veyra_session', CSRF = '__Host-veyra_csrf';
+const hash = value => createHash('sha256').update(value).digest('hex');
+const token = () => randomBytes(32).toString('base64url');
+class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const fail = (status, message) => { throw new ApiError(status, message); };
+function str(value, label, max = 500) { if (typeof value !== 'string' || !value.trim() || value.trim().length > max) fail(400, `Invalid ${label}.`); return value.trim(); }
+function email(value) { const v = str(value, 'email', 254).toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(400,'Invalid email.'); return v; }
+function uuid(value) { if (typeof value !== 'string' || !UUID.test(value)) fail(400, 'Invalid identifier.'); return value; }
+function cookieHeader(name, value, {httpOnly = false, maxAge = 43200} = {}) { return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}`; }
+function cookies(req) {
+  const out = Object.create(null), duplicates = new Set();
+  for (const piece of String(req.headers.cookie || '').split(';')) { const pos = piece.indexOf('='); if (pos < 0) continue; const name = piece.slice(0,pos).trim(), value = piece.slice(pos+1).trim(); if (Object.hasOwn(out,name)) duplicates.add(name); else out[name] = value; }
+  for (const key of duplicates) delete out[key];
+  return out;
+}
+function reply(res, status, data, extra = {}) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...extra}); res.end(JSON.stringify(data)); }
+function checkOrigin(req, expected) { if (!expected || req.headers.origin !== expected) fail(403,'Invalid request origin.'); }
+async function body(req) {
+  if (!/^application\/json(?:\s*;|\s*$)/i.test(String(req.headers['content-type'] || ''))) fail(415,'Expected JSON.');
+  let data = ''; for await (const chunk of req) { data += chunk; if (Buffer.byteLength(data) > 16384) fail(413,'Request too large.'); }
+  try { const parsed = JSON.parse(data); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); return parsed; } catch { fail(400,'Invalid request.'); }
+}
+
+// BYPASSRLS is intentionally confined to the server-only staff/auth pool. It is
+// required to authenticate before tenant context exists and for staff oversight.
+// Its table grants are narrowly limited and every operation must enforce RBAC.
+export function createOperationsStore(pool) {
+  async function transaction(work, {snapshot = false} = {}) {
+    const client = await pool.connect(); let begun = false, discard;
+    try {
+      await client.query('BEGIN'); begun = true;
+      if (snapshot) await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      const safety = await client.query(`SELECT r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication,
+        EXISTS (SELECT 1 FROM pg_roles elevated WHERE elevated.rolname <> current_user AND (elevated.rolsuper OR elevated.rolbypassrls) AND pg_has_role(current_user,elevated.rolname,'MEMBER')) AS elevated_member,
+        COALESCE(bool_or(pg_has_role(current_user, pg_get_userbyid(c.relowner),'MEMBER')),true) AS owns_tables,
+        COUNT(c.oid)::int AS table_count
+        FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname='public'
+        LEFT JOIN pg_class c ON c.relnamespace=n.oid AND c.relkind='r' AND c.relname=ANY($1::text[])
+        WHERE r.rolname=current_user AND r.rolname='veyra_ops_runtime'
+        GROUP BY r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication`, [['users','tenants','engagements','web_credentials','web_sessions','platform_events']]);
+      const role = safety.rows[0];
+      if (!role || role.rolsuper || !role.rolbypassrls || role.rolcreaterole || role.rolcreatedb || role.rolinherit || role.rolreplication || role.elevated_member || role.owns_tables || role.table_count !== 6) throw new Error('operations database role is unsafe');
+      const result = await work(client); await client.query('COMMIT'); begun = false; return result;
+    } catch (error) {
+      if (begun) { try { await client.query('ROLLBACK'); } catch { discard = new Error('rollback failed'); } }
+      else discard = new Error('transaction failed');
+      throw error;
+    } finally { client.release(discard); }
+  }
+  return Object.freeze({ transaction });
+}
+async function event(db, actor, action, tenantId = null, subjectId = null, data = null) {
+  await db.query('INSERT INTO platform_events (id,actor_user_id,tenant_id,action,subject_id,data) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(),actor,tenantId,action,subjectId,data == null ? null : JSON.stringify(data)]);
+}
+async function hitLimit(db, key) {
+  const row = await db.query(`INSERT INTO login_rate_limits (bucket_hash,attempts,expires_at) VALUES ($1,1,now()+interval '15 minutes')
+    ON CONFLICT (bucket_hash) DO UPDATE SET attempts=CASE WHEN login_rate_limits.expires_at <= now() THEN 1 ELSE login_rate_limits.attempts+1 END,
+    expires_at=CASE WHEN login_rate_limits.expires_at <= now() THEN now()+interval '15 minutes' ELSE login_rate_limits.expires_at END RETURNING attempts`, [hash(key)]);
+  return row.rows[0].attempts;
+}
+function safeEqualHash(value, expected) {
+  if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected)) return false;
+  return timingSafeEqual(Buffer.from(hash(value),'hex'), Buffer.from(expected,'hex'));
+}
+
+export function createPlatformHandler({ tenantPool, opsPool, appOrigin }) {
+  const ops = opsPool ? createOperationsStore(opsPool) : null;
+  if (appOrigin) {
+    const origin = new URL(appOrigin);
+    if (origin.origin !== appOrigin || origin.username || origin.password || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost','127.0.0.1'].includes(origin.hostname)))) throw new Error('APP_ORIGIN must be an HTTPS origin, or HTTP localhost for development.');
+  }
+  async function session(req) {
+    const jar = cookies(req); if (!TOKEN.test(jar[SESSION] || '')) return null;
+    return ops.transaction(async db => {
+      const row = (await db.query(`SELECT u.id,u.tenant_id,u.email,u.role,u.status,c.must_change_password,s.csrf_hash
+        FROM web_sessions s JOIN users u ON u.id=s.user_id JOIN web_credentials c ON c.user_id=u.id
+        LEFT JOIN tenants t ON t.id=u.tenant_id
+        WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
+        AND u.status='active' AND (u.role <> 'client' OR t.status='active')`, [hash(jar[SESSION])])).rows[0];
+      return row || null;
+    });
+  }
+  function csrfCheck(req, actor) {
+    const jar = cookies(req), supplied = req.headers['x-csrf-token'];
+    if (typeof supplied !== 'string' || !TOKEN.test(supplied) || supplied !== jar[CSRF] || !safeEqualHash(supplied, actor.csrf_hash)) fail(403,'Invalid CSRF token.');
+  }
+  async function requireActor(req, { roles, allowPasswordChange = false, write = false } = {}) {
+    const actor = await session(req); if (!actor) fail(401,'Sign in required.');
+    if (write) csrfCheck(req, actor);
+    if (!allowPasswordChange && actor.must_change_password) fail(403,'Change your password to continue.');
+    if (roles && !roles.includes(actor.role)) fail(403,'Not permitted.');
+    return actor;
+  }
+  async function handle(req, res) {
+    const url = new URL(req.url,'http://local'), path = url.pathname;
+    if (!path.startsWith('/api/auth/') && !path.startsWith('/api/client/') && !path.startsWith('/api/staff/')) return false;
+    try {
+      if (!tenantPool || !ops || !appOrigin) fail(503,'Account services are not configured.');
+      if (req.method === 'POST') checkOrigin(req, appOrigin);
+      if (path === '/api/auth/login' && req.method === 'POST') {
+        const input = await body(req);
+        const login = typeof input.email === 'string' && input.email.length <= 254 ? input.email.trim().toLowerCase() : '';
+        const password = typeof input.password === 'string' ? input.password : '';
+        const remote = req.socket.remoteAddress || 'unknown';
+        const limits = await ops.transaction(async db => [await hitLimit(db, `ip:${remote}`), await hitLimit(db, `login:${remote}:${login}`)]);
+        if (limits[0] > 50 || limits[1] > 5) fail(429,'Too many attempts. Try again later.');
+        const account = await ops.transaction(async db => (await db.query(`SELECT u.id,u.role,u.status,u.tenant_id,c.password_hash,c.must_change_password,t.status AS tenant_status FROM users u JOIN web_credentials c ON c.user_id=u.id LEFT JOIN tenants t ON t.id=u.tenant_id WHERE lower(u.email)=$1`, [login])).rows[0]);
+        const matched = await verifyPassword(password, account?.password_hash);
+        if (!account || !matched || account.status !== 'active' || (account.role === 'client' && account.tenant_status !== 'active')) {
+          await ops.transaction(async db => event(db,null,'auth.login_failed',null,null,{loginHash:hash(login)}));
+          fail(401,'Invalid email or password.');
+        }
+        const sessionToken = token(), csrfToken = token();
+        await ops.transaction(async db => {
+          // Recheck status within the session creation transaction.
+          if (account.role === 'client') {
+            const tenant = (await db.query("SELECT id FROM tenants WHERE id=$1 AND status='active' FOR SHARE",[account.tenant_id])).rows[0];
+            if (!tenant) fail(401,'Invalid email or password.');
+          }
+          const current = (await db.query("SELECT u.id FROM users u JOIN web_credentials c ON c.user_id=u.id WHERE u.id=$1 AND c.password_hash=$2 AND u.status='active' FOR SHARE OF u,c", [account.id,account.password_hash])).rows[0];
+          if (!current) fail(401,'Invalid email or password.');
+          await db.query("INSERT INTO web_sessions (token_hash,csrf_hash,user_id,expires_at) VALUES ($1,$2,$3,now()+interval '12 hours')", [hash(sessionToken),hash(csrfToken),account.id]);
+          await event(db, account.id, 'auth.login', account.tenant_id, account.id);
+        });
+        reply(res,200,{ok:true,mustChangePassword:account.must_change_password},{'Set-Cookie':[cookieHeader(SESSION,sessionToken,{httpOnly:true}),cookieHeader(CSRF,csrfToken)]}); return true;
+      }
+      if (path === '/api/auth/me' && req.method === 'GET') {
+        const actor = await requireActor(req,{allowPasswordChange:true});
+        reply(res,200,{user:{id:actor.id,email:actor.email,role:actor.role,tenantId:actor.tenant_id,mustChangePassword:actor.must_change_password}}); return true;
+      }
+      if (path === '/api/auth/logout' && req.method === 'POST') {
+        const actor = await requireActor(req,{allowPasswordChange:true,write:true}); await body(req);
+        const sessionToken = cookies(req)[SESSION];
+        await ops.transaction(async db => { await db.query('UPDATE web_sessions SET revoked_at=now() WHERE token_hash=$1 AND user_id=$2', [hash(sessionToken),actor.id]); await event(db,actor.id,'auth.logout',actor.tenant_id,actor.id); });
+        reply(res,200,{ok:true},{'Set-Cookie':[cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})]}); return true;
+      }
+      if (path === '/api/auth/change-password' && req.method === 'POST') {
+        const actor = await requireActor(req,{allowPasswordChange:true,write:true}); const input = await body(req);
+        const attempts = await ops.transaction(async db => hitLimit(db, `password:${actor.id}:${req.socket.remoteAddress || 'unknown'}`));
+        if (attempts > 5) fail(429,'Too many attempts. Try again later.');
+        if (!validPassword(input.newPassword)) fail(400,'New password must contain at least 12 characters and at most 256 UTF-8 bytes.');
+        const cred = await ops.transaction(async db => (await db.query('SELECT password_hash FROM web_credentials WHERE user_id=$1',[actor.id])).rows[0]);
+        if (!cred || !await verifyPassword(input.currentPassword,cred.password_hash)) fail(400,'Current password is incorrect.');
+        if (input.currentPassword === input.newPassword) fail(400,'Choose a different password.');
+        const newHash = await hashPassword(input.newPassword);
+        await ops.transaction(async db => {
+          const changed = await db.query('UPDATE web_credentials SET password_hash=$1,must_change_password=false,updated_at=now() WHERE user_id=$2 AND password_hash=$3 RETURNING user_id',[newHash,actor.id,cred.password_hash]);
+          if (!changed.rows.length) fail(409,'Password changed elsewhere. Sign in again.');
+          await db.query('UPDATE web_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[actor.id]);
+          await event(db,actor.id,'auth.password_change',actor.tenant_id,actor.id);
+        });
+        reply(res,200,{ok:true},{'Set-Cookie':[cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})]}); return true;
+      }
+      if (path.startsWith('/api/client/')) {
+        const actor = await requireActor(req,{roles:['client'],write:req.method === 'POST'});
+        const repo = createTenantRepository(tenantPool,{tenantId:actor.tenant_id,userId:actor.id});
+        if (path === '/api/client/engagements' && req.method === 'GET') { reply(res,200,{engagements:await repo.listEngagements()}); return true; }
+        if (path === '/api/client/engagements' && req.method === 'POST') {
+          const input = await body(req); if (input.attestation !== true) fail(400,'Authorization attestation is required.');
+          let engagement; try { engagement = await repo.createEngagement(input); } catch (e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
+          reply(res,201,{engagement}); return true;
+        }
+        const clientReport = path.match(/^\/api\/client\/engagements\/([0-9a-f-]+)\/report$/i);
+        if (clientReport && req.method === 'POST') {
+          await body(req);
+          const report = await repo.generateReport(uuid(clientReport[1]));
+          if (!report) fail(404,'Not found.');
+          reply(res,200,{report}); return true;
+        }
+        const detail = path.match(/^\/api\/client\/engagements\/([0-9a-f-]+)(?:\/(findings|audit))?$/i);
+        if (detail && req.method === 'GET') {
+          const eid = uuid(detail[1]); const eng = await repo.loadEngagement(eid); if (!eng) fail(404,'Not found.');
+          if (detail[2] === 'findings') reply(res,200,{findings:await repo.listFindings(eid)});
+          else if (detail[2] === 'audit') reply(res,200,{events:await repo.listAudit(eid)});
+          else reply(res,200,{engagement:eng});
+          return true;
+        }
+        fail(404,'Not found.');
+      }
+      if (path.startsWith('/api/staff/')) {
+        const actor = await requireActor(req,{roles:['admin','employee'],write:req.method === 'POST'});
+        if (path === '/api/staff/engagements' && req.method === 'GET') {
+          const rows = await ops.transaction(async db => (await db.query(`SELECT e.id,e.tenant_id,t.name AS tenant_name,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,e.status,e.created_at FROM engagements e JOIN tenants t ON t.id=e.tenant_id ORDER BY CASE WHEN e.status='pending_review' THEN 0 ELSE 1 END,e.created_at DESC LIMIT 500`)).rows);
+          reply(res,200,{engagements:rows}); return true;
+        }
+        const staffReport = path.match(/^\/api\/staff\/engagements\/([0-9a-f-]+)\/report$/i);
+        if (staffReport && req.method === 'POST') {
+          const eid = uuid(staffReport[1]); await body(req);
+          const report = await ops.transaction(async db => {
+            const row = (await db.query('SELECT tenant_id FROM engagements WHERE id=$1',[eid])).rows[0];
+            if (!row) fail(404,'Not found.');
+            const report = await buildReport(db,row.tenant_id,eid);
+            if (!report) fail(404,'Not found.');
+            const data = {action:'report.generated',actor:actor.id,findingCount:report.findingCount,generatedAt:report.generatedAt,format:'text'};
+            await db.query("INSERT INTO audit_events (id,tenant_id,engagement_id,kind,data) VALUES ($1,$2,$3,'engagement',$4)",[randomUUID(),row.tenant_id,eid,JSON.stringify(data)]);
+            await event(db,actor.id,'report.generated',row.tenant_id,eid,data);
+            return report;
+          },{snapshot:true});
+          reply(res,200,{report}); return true;
+        }
+        const staffDetail = path.match(/^\/api\/staff\/engagements\/([0-9a-f-]+)\/(findings|audit)$/i);
+        if (staffDetail && req.method === 'GET') {
+          const eid = uuid(staffDetail[1]);
+          const result = await ops.transaction(async db => {
+            const engagement = (await db.query('SELECT id,tenant_id FROM engagements WHERE id=$1',[eid])).rows[0];
+            if (!engagement) fail(404,'Not found.');
+            if (staffDetail[2] === 'audit') return {events:(await db.query('SELECT id,kind,tool,input,allowed,reason,data,ts FROM audit_events WHERE tenant_id=$1 AND engagement_id=$2 ORDER BY ts DESC LIMIT 500',[engagement.tenant_id,eid])).rows};
+            const findings = (await db.query('SELECT id,sequence_number,title,state,severity,cvss,asset,endpoint,description,evidence,confidence,discovered_at,updated_at FROM findings WHERE tenant_id=$1 AND engagement_id=$2 ORDER BY sequence_number LIMIT 1000',[engagement.tenant_id,eid])).rows;
+            const histories = findings.length ? (await db.query('SELECT finding_id,state,at,reason FROM finding_history WHERE tenant_id=$1 AND finding_id=ANY($2::uuid[]) ORDER BY at,id',[engagement.tenant_id,findings.map(f=>f.id)])).rows : [];
+            return {findings:findings.map(f=>({...f,history:histories.filter(h=>h.finding_id===f.id)}))};
+          }); reply(res,200,result); return true;
+        }
+        const review = path.match(/^\/api\/staff\/engagements\/([0-9a-f-]+)\/review$/i);
+        if (review && req.method === 'POST') {
+          const eid = uuid(review[1]), input = await body(req), reason = str(input.reason,'review reason',2000);
+          if (!['approve','reject'].includes(input.decision)) fail(400,'Invalid decision.');
+          const status = input.decision === 'approve' ? 'active' : 'closed';
+          const row = await ops.transaction(async db => {
+            const changed = (await db.query("UPDATE engagements SET status=$1 WHERE id=$2 AND status='pending_review' AND ($3='reject' OR authorization_attestation=true) RETURNING id,tenant_id,status",[status,eid,input.decision])).rows[0];
+            if (!changed) fail(409,'Engagement is unavailable or already reviewed.');
+            const data = {action:'engagement.review',decision:input.decision,reason,actor:actor.id};
+            await db.query("INSERT INTO audit_events (id,tenant_id,engagement_id,kind,data) VALUES ($1,$2,$3,'engagement',$4)",[randomUUID(),changed.tenant_id,eid,JSON.stringify(data)]);
+            await event(db,actor.id,'engagement.review',changed.tenant_id,eid,data); return changed;
+          }); reply(res,200,{engagement:row}); return true;
+        }
+        if (path === '/api/staff/leads' && req.method === 'GET') {
+          const rows = await ops.transaction(async db => (await db.query('SELECT id,company_name,contact_name,contact_email,target_description,authorization_attestation,demo_preference,status,created_at FROM leads ORDER BY created_at DESC LIMIT 500')).rows);
+          reply(res,200,{leads:rows}); return true;
+        }
+        const lead = path.match(/^\/api\/staff\/leads\/([0-9a-f-]+)\/status$/i);
+        if (lead && req.method === 'POST') {
+          const lid = uuid(lead[1]), input = await body(req); if (!['scheduled','rejected'].includes(input.status)) fail(400,'Invalid lead status.');
+          const row = await ops.transaction(async db => {
+            const result = (await db.query("UPDATE leads SET status=$1 WHERE id=$2 AND status IN ('new','scheduled') RETURNING id,status",[input.status,lid])).rows[0];
+            if (!result) fail(409,'Lead is unavailable or already closed.');
+            await event(db,actor.id,'lead.status',null,lid,{status:input.status}); return result;
+          }); reply(res,200,{lead:row}); return true;
+        }
+        if (path === '/api/staff/tenants' && req.method === 'GET') {
+          const rows = await ops.transaction(async db => (await db.query('SELECT t.id,t.name,t.status,t.created_at,(SELECT count(*)::int FROM users u WHERE u.tenant_id=t.id) AS seats,(SELECT count(*)::int FROM engagements e WHERE e.tenant_id=t.id) AS engagements FROM tenants t ORDER BY t.created_at DESC LIMIT 500')).rows);
+          reply(res,200,{tenants:rows}); return true;
+        }
+        if (path === '/api/staff/audit' && req.method === 'GET') {
+          const result = await ops.transaction(async db => ({events:(await db.query('SELECT id,actor_user_id,tenant_id,action,subject_id,data,ts FROM platform_events ORDER BY ts DESC LIMIT 200')).rows, engagementEvents:(await db.query('SELECT id,tenant_id,engagement_id,kind,tool,allowed,reason,data,ts FROM audit_events ORDER BY ts DESC LIMIT 200')).rows}));
+          reply(res,200,result); return true;
+        }
+        if (actor.role !== 'admin') fail(403,'Administrator permission required.');
+        if (path === '/api/staff/employees' && req.method === 'GET') {
+          const employees = await ops.transaction(async db => (await db.query("SELECT id,email,status,created_at FROM users WHERE role='employee' ORDER BY created_at DESC,id LIMIT 500")).rows);
+          reply(res,200,{employees}); return true;
+        }
+        if (path === '/api/staff/employees' && req.method === 'POST') {
+          const input=await body(req), address=email(input.email);
+          if (!validPassword(input.initialPassword)) fail(400,'Initial password must contain at least 12 characters and at most 256 UTF-8 bytes.');
+          const passwordHash=await hashPassword(input.initialPassword);
+          const employee=await ops.transaction(async db => {
+            const id=randomUUID();
+            await db.query("INSERT INTO users (id,tenant_id,email,role) VALUES ($1,NULL,$2,'employee')",[id,address]);
+            await db.query('INSERT INTO web_credentials (user_id,password_hash) VALUES ($1,$2)',[id,passwordHash]);
+            await event(db,actor.id,'employee.provision',null,id,{email:address});
+            return {id,email:address,status:'active'};
+          }); reply(res,201,{employee}); return true;
+        }
+        const employeeStatus=path.match(/^\/api\/staff\/employees\/([0-9a-f-]+)\/status$/i);
+        if (employeeStatus && req.method === 'POST') {
+          const id=uuid(employeeStatus[1]), input=await body(req);
+          if (!['active','suspended'].includes(input.status)) fail(400,'Invalid status.');
+          const employee=await ops.transaction(async db => {
+            // Lock the user row while revoking sessions so a concurrent login
+            // cannot create a new valid session after suspension commits.
+            const changed=(await db.query("UPDATE users SET status=$1 WHERE id=$2 AND role='employee' AND status<>$1 RETURNING id,status",[input.status,id])).rows[0];
+            if (!changed) fail(409,'Employee is unavailable or already in that state.');
+            if (input.status === 'suspended') await db.query('UPDATE web_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[id]);
+            await event(db,actor.id,'employee.status',null,id,{status:input.status});
+            return changed;
+          }); reply(res,200,{employee}); return true;
+        }
+        if (path === '/api/staff/tenants' && req.method === 'POST') {
+          const input = await body(req), name = str(input.name,'tenant name',200), address = email(input.email);
+          if (!validPassword(input.initialPassword)) fail(400,'Initial password must contain at least 12 characters and at most 256 UTF-8 bytes.');
+          const leadId = input.leadId ? uuid(input.leadId) : null, passwordHash = await hashPassword(input.initialPassword);
+          const created = await ops.transaction(async db => {
+            if (leadId) { const changed = await db.query("UPDATE leads SET status='converted' WHERE id=$1 AND status IN ('new','scheduled') RETURNING id",[leadId]); if (!changed.rows.length) fail(409,'Lead is unavailable or already closed.'); }
+            const tid = randomUUID(), uid = randomUUID();
+            await db.query('INSERT INTO tenants (id,name) VALUES ($1,$2)',[tid,name]);
+            await db.query("INSERT INTO users (id,tenant_id,email,role) VALUES ($1,$2,$3,'client')",[uid,tid,address]);
+            await db.query('INSERT INTO web_credentials (user_id,password_hash) VALUES ($1,$2)',[uid,passwordHash]);
+            await event(db,actor.id,'tenant.provision',tid,uid,{name,email:address,leadId}); return {id:tid,name,userId:uid};
+          }); reply(res,201,{tenant:created}); return true;
+        }
+        const seat = path.match(/^\/api\/staff\/tenants\/([0-9a-f-]+)\/users$/i);
+        if (seat && req.method === 'GET') {
+          const tid=uuid(seat[1]);
+          const users=await ops.transaction(async db => {
+            if (!(await db.query('SELECT id FROM tenants WHERE id=$1',[tid])).rows.length) fail(404,'Tenant not found.');
+            return (await db.query("SELECT id,email,status,created_at FROM users WHERE tenant_id=$1 AND role='client' ORDER BY created_at DESC,id LIMIT 500",[tid])).rows;
+          }); reply(res,200,{users}); return true;
+        }
+        if (seat && req.method === 'POST') {
+          const tid = uuid(seat[1]), input = await body(req), address = email(input.email);
+          if (!validPassword(input.initialPassword)) fail(400,'Initial password must contain at least 12 characters and at most 256 UTF-8 bytes.');
+          const passwordHash = await hashPassword(input.initialPassword);
+          const user = await ops.transaction(async db => {
+            const tenant = (await db.query("SELECT id FROM tenants WHERE id=$1 AND status='active'",[tid])).rows[0]; if (!tenant) fail(404,'Active tenant not found.');
+            const uid=randomUUID(); await db.query("INSERT INTO users (id,tenant_id,email,role) VALUES ($1,$2,$3,'client')",[uid,tid,address]);
+            await db.query('INSERT INTO web_credentials (user_id,password_hash) VALUES ($1,$2)',[uid,passwordHash]);
+            await event(db,actor.id,'user.provision',tid,uid,{email:address}); return {id:uid,email:address};
+          }); reply(res,201,{user}); return true;
+        }
+        const clientStatus=path.match(/^\/api\/staff\/tenants\/([0-9a-f-]+)\/users\/([0-9a-f-]+)\/status$/i);
+        if (clientStatus && req.method === 'POST') {
+          const tid=uuid(clientStatus[1]), uid=uuid(clientStatus[2]), input=await body(req);
+          if (!['active','suspended'].includes(input.status)) fail(400,'Invalid status.');
+          const user=await ops.transaction(async db => {
+            const changed=(await db.query("UPDATE users SET status=$1 WHERE tenant_id=$2 AND id=$3 AND role='client' AND status<>$1 RETURNING id,status",[input.status,tid,uid])).rows[0];
+            if (!changed) fail(409,'Client seat is unavailable or already in that state.');
+            if (input.status === 'suspended') await db.query('UPDATE web_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[uid]);
+            await event(db,actor.id,'user.status',tid,uid,{status:input.status}); return changed;
+          }); reply(res,200,{user}); return true;
+        }
+        const suspend = path.match(/^\/api\/staff\/tenants\/([0-9a-f-]+)\/status$/i);
+        if (suspend && req.method === 'POST') {
+          const tid=uuid(suspend[1]), input=await body(req); if (!['active','suspended'].includes(input.status)) fail(400,'Invalid status.');
+          const row = await ops.transaction(async db => {
+            const changed=(await db.query('UPDATE tenants SET status=$1 WHERE id=$2 AND status<>$1 RETURNING id,status',[input.status,tid])).rows[0]; if (!changed) fail(409,'Tenant is unavailable or already in that state.');
+            if (input.status === 'suspended') await db.query('UPDATE web_sessions SET revoked_at=now() WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE tenant_id=$1)',[tid]);
+            await event(db,actor.id,'tenant.status',tid,tid,{status:input.status}); return changed;
+          }); reply(res,200,{tenant:row}); return true;
+        }
+        fail(404,'Not found.');
+      }
+      fail(404,'Not found.');
+    } catch (error) {
+      if (error instanceof ApiError) reply(res,error.status,{error:error.message});
+      else if (error instanceof ReportLimitError) reply(res,409,{error:error.message});
+      else if (error?.code === '23505') reply(res,409,{error:'Account or record already exists.'});
+      else { console.error('Account request failed', error?.code || 'internal'); reply(res,503,{error:'Account service temporarily unavailable.'}); }
+      return true;
+    }
+  }
+  return handle;
+}
