@@ -64,6 +64,9 @@
   }
   $('#login-form').addEventListener('submit', event => {
     event.preventDefault(); const form=event.currentTarget, button=$('button[type=submit]',form); notice.hidden=true;
+    // A startup /me request may still be in flight. Its old 401 must not
+    // overwrite the session created by this sign-in attempt.
+    epoch++;
     submit(button,async()=>{ const data=new FormData(form); await api('/api/auth/login',{method:'POST',data:{email:data.get('email'),password:data.get('password')}}); notifySessionChange(); form.reset(); const {user:account}=await api('/api/auth/me'); if(account.mustChangePassword){user=account;changeView();}else workspaceView(account); },'auth');
   });
   $('#change-form').addEventListener('submit', event => {

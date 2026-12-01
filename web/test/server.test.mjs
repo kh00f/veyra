@@ -57,8 +57,9 @@ test('serves the illustrative operations and scripted FAQ assets', async () => {
 
 
 test('portal is served but account APIs fail closed when unconfigured', async () => {
-  const page = await fetch(base + '/portal'); assert.equal(page.status, 200); assert.match(await page.text(), /Invitation only/i);
+  const page = await fetch(base + '/portal'); assert.equal(page.status, 200); const html = await page.text(); assert.match(html, /Invitation only/i); assert.match(html, /portal\.js\?v=2/);
   const me = await fetch(base + '/api/auth/me'); assert.equal(me.status, 503); assert.match((await me.json()).error, /not configured/);
-  assert.equal((await fetch(base + '/portal.js')).status, 200);
-  assert.equal((await fetch(base + '/portal.css')).status, 200);
+  for (const asset of ['/portal.js?v=2', '/portal.css']) {
+    const res = await fetch(base + asset); assert.equal(res.status, 200); assert.equal(res.headers.get('cache-control'), 'no-cache');
+  }
 });

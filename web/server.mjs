@@ -40,7 +40,8 @@ http.createServer(async (req, res) => {
     const asset = assets.get(url.pathname);
     if (req.method !== 'GET' || !asset) return reply(res, 404, { error: 'Not found.' });
     const data = await readFile(root + asset[0]);
-    res.writeHead(200, { 'content-type': asset[1], 'cache-control': (url.pathname === '/' || url.pathname === '/portal') ? 'no-cache' : 'public, max-age=3600' });
+    const revalidate = ['/', '/portal', '/portal.js', '/portal.css'].includes(url.pathname);
+    res.writeHead(200, { 'content-type': asset[1], 'cache-control': revalidate ? 'no-cache' : 'public, max-age=3600' });
     res.end(data);
   } catch (err) { console.error('Request failed:', err instanceof Error ? err.message : 'unknown error'); if (!res.headersSent) reply(res, 503, { error: 'Service temporarily unavailable. Please try again later.' }); else res.destroy(); }
 }).listen(port, '0.0.0.0', () => console.log(`VEYRA public site listening on ${port}`));
