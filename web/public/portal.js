@@ -107,7 +107,7 @@
   }
 
   function errorText(error) { if (error.cancelled) return; if (error.status === 401) { authView();showNotice('Your session has ended. Please sign in again.'); } else showMessage(error.message); }
-  const labels={'client-dashboard':'DASHBOARD','client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
+  const labels={'client-dashboard':'DASHBOARD','client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS','staff-provider':'AI PROVIDER'};
   async function go(view) {
     currentView=view; hideMessage(); $$('[data-screen]').forEach(section=>{section.hidden=section.dataset.screen!==view;});
     $$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view===view)); $('#crumb').textContent=labels[view] || view.toUpperCase();
@@ -127,6 +127,7 @@
     if(view==='staff-tenants') return loadTenants();
     if(view==='staff-audit') return loadAudit();
     if(view==='staff-team') return loadEmployees();
+    if(view==='staff-provider') return loadProviderSettings();
   }
   $('#engagement-form').addEventListener('submit', event=>{
     event.preventDefault(); const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
@@ -329,6 +330,20 @@
   $('#employee-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
     submit(button,async()=>{await api('/api/staff/employees',{method:'POST',data:{email:data.get('email'),initialPassword:data.get('initialPassword')}});form.reset();await loadEmployees();showMessage('Employee provisioned. Share the temporary password securely.',true);});
+  });
+  async function loadProviderSettings() {
+    const {settings}=await api('/api/staff/provider-settings');
+    const form=$('#provider-form');form.elements.model.value=settings.model;form.elements.apiKey.value='';
+    $('#provider-key-badge').textContent=settings.keyConfigured ? (settings.keyUsable ? 'KEY STORED' : 'KEY UNAVAILABLE') : 'NO KEY';
+    $('#provider-status').textContent=!settings.encryptionReady ? 'Server encryption key is not configured. Ask your deployment administrator to configure it.' : settings.keyConfigured && !settings.keyUsable ? 'The saved key cannot be decrypted. Restore the server encryption key or replace the OpenRouter key.' : settings.keyConfigured ? 'A key is stored. Its validity with OpenRouter has not been verified.' : 'No OpenRouter key is stored yet.';
+  }
+  $('#provider-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),model=form.elements.model.value,key=form.elements.apiKey.value;
+    form.elements.apiKey.value='';
+    submit(button,async()=>{await api('/api/staff/provider-settings',{method:'POST',data:{model,apiKey:key}});await loadProviderSettings();showMessage('OpenRouter settings saved. Agent execution remains disabled.',true);});
+  });
+  $('#provider-clear-key').addEventListener('click',()=>{
+    const button=$('#provider-clear-key');submit(button,async()=>{if(!confirm('Remove the stored OpenRouter key?'))return;const model=$('#provider-form').elements.model.value;$('#provider-form').elements.apiKey.value='';await api('/api/staff/provider-settings',{method:'POST',data:{model,clearKey:true}});await loadProviderSettings();showMessage('OpenRouter key removed.',true);});
   });
   async function loadAudit() {
     const result=await api('/api/staff/audit'),container=$('#staff-audit');container.replaceChildren();const events=[...result.events.map(event=>({title:event.action,subtitle:`PLATFORM · ${formatDate(event.ts)} · ${event.tenant_id || 'GLOBAL'}`,ts:event.ts})),...result.engagementEvents.map(event=>({title:event.data?.action || event.tool || event.kind,subtitle:`ENGAGEMENT · ${formatDate(event.ts)} · ${event.tenant_id}`,ts:event.ts}))].sort((a,b)=>new Date(b.ts)-new Date(a.ts));

@@ -45,6 +45,7 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/006_engagement_attestati
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/007_staff_management.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/008_manual_plan_reviews.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/009_structured_plan_reviews.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/010_provider_settings.sql
 ```
 
 Existing engagements created before migration 006 are marked unattested; staff cannot approve them. Reject them and have the client submit a new request with attestation. The database roles must exist before their respective grants run.
@@ -53,6 +54,7 @@ Set the following **server-side** environment variables (do not commit credentia
 
 - `DATABASE_URL`: connection as `veyra_runtime`.
 - `OPERATIONS_DATABASE_URL`: connection as `veyra_ops_runtime` to the same database.
+- `VEYRA_PROVIDER_SETTINGS_KEY`: a deployment-managed, uniformly random 32-byte key encoded as 64 hexadecimal characters. Required to store or use an OpenRouter API key; supply it through a server-side secret manager, not source control or browser configuration.
 - `APP_ORIGIN`: the exact public HTTPS origin, e.g. `https://portal.example.com`, with no trailing slash or path. It is used for origin checks. HTTP is accepted only for `localhost`/`127.0.0.1` development; Secure cookies require HTTPS except where the browser treats localhost as secure.
 
 With the migrations and roles in place, create the first administrator from a trusted interactive terminal:
@@ -68,6 +70,12 @@ The bootstrap prompts twice for a password without echo; passwords are not passe
 In an engagement’s detail view, clients and authorized staff can download a confidential UTF-8 `.txt` working report. It includes the recorded scope, authorization details, finding lifecycle states, descriptions and evidence as of a single database snapshot. It does not perform scans, validate findings, certify security, or automatically change finding states. Unvalidated findings remain explicitly labeled. An empty report is not evidence of an assessment or a clean result; currently no web endpoint creates findings and no execution is enabled.
 
 Report generation requires an authenticated, CSRF-protected request and records an append-only `report.generated` event with actor, timestamp and count, not the evidence itself. The event records generation, not proof that the browser saved the file. The report exists in the response and downloaded file, not in server-side report storage; protect the browser, download location, backups and subsequent sharing. Files have no access controls once downloaded. Reports refuse rather than silently truncate above 1,000 findings or 4 MiB. PDF, signed/immutable report archives, historical versions, and human report publication/review workflows are not implemented. Real PostgreSQL snapshot and concurrency behavior requires deployment validation.
+
+## OpenRouter settings
+
+An administrator can open **AI provider** in the staff portal to save a platform-wide OpenRouter model ID and API key, replace the key, change the model without replacing the key, or remove the key. Employees and clients cannot access these settings. The API key is encrypted with AES-256-GCM using `VEYRA_PROVIDER_SETTINGS_KEY`, stored in PostgreSQL, and never returned by the API; audit events contain the actor and operation, not the key. The model and a key-present/decryptable status are shown to administrators. This does **not** validate the key with OpenRouter or enable the worker, agent or scanning. The currently disconnected worker prototype does not read these settings yet.
+
+Provide the encryption key securely to every web instance and preserve it with your protected disaster-recovery materials: losing or changing it makes the saved provider key unreadable, and there is no automatic master-key rotation yet. Restore the old master key or replace the provider key after changing it. Restrict database, environment and secret-manager access, use TLS, and deploy MFA and an independently reviewed security baseline before production. The temporary embedded preview uses a temporary encryption key and browser-token fallback and is not appropriate for real provider keys or client data.
 
 ## Agent worker work in progress
 

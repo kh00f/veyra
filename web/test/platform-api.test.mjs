@@ -51,7 +51,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -59,7 +59,7 @@ before(async () => {
   await db.query("INSERT INTO leads (id,company_name,contact_name,contact_email,target_description,authorization_attestation,demo_preference) VALUES ($1,'Lead Co','Contact','lead@example.test','lead.test',true,'either')",[leadId]);
   server=createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   base=`http://127.0.0.1:${server.address().port}`; origin=base.replace('127.0.0.1','localhost');
-  const api=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:origin});
+  const api=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:origin,providerSettingsKey:'a'.repeat(64)});
   server.on('request',async(req,res)=>{ if (!await api(req,res)) {res.writeHead(404);res.end();} });
 });
 after(async()=>{await new Promise(resolve=>server.close(resolve));await queue;await db.close();});
@@ -116,6 +116,33 @@ test('admin provisions isolated clients, who must change initial passwords',asyn
   clientA=await changeTemporary('a@example.test');clientB=await changeTemporary('b@example.test');
   assert.equal((await call('/api/staff/tenants',{session:clientA})).response.status,403);
   assert.equal((await call('/api/client/engagements',{session:admin})).response.status,403);
+});
+
+test('OpenRouter settings are admin-only, encrypted, audited and never returned',async()=>{
+  const path='/api/staff/provider-settings', secret='sk-or-test-sensitive-fixture-123456';
+  const employee=await login('employee@example.test','employee-secure-password');assert.equal(employee.response.status,200);
+  for(const session of [employee.session,clientA]) {
+    assert.equal((await call(path,{session})).response.status,403);
+    assert.equal((await call(path,{method:'POST',session,data:{model:'openrouter/free',apiKey:secret}})).response.status,403);
+  }
+  assert.equal((await call(path)).response.status,401);
+  assert.equal((await call(path,{method:'POST',session:admin,csrf:false,data:{model:'openrouter/free',apiKey:secret}})).response.status,403);
+  assert.equal((await call(path,{method:'POST',session:admin,requestOrigin:'https://evil.example',data:{model:'openrouter/free',apiKey:secret}})).response.status,403);
+  assert.equal((await call(path,{method:'POST',session:admin,data:{model:'https://evil.test/?key=x',apiKey:secret}})).response.status,400);
+  assert.equal((await call(path,{method:'POST',session:admin,data:{model:'openrouter/free',apiKey:secret,clearKey:true}})).response.status,400);
+  let r=await call(path,{method:'POST',session:admin,data:{model:'openrouter/free',apiKey:secret}});assert.equal(r.response.status,200);assert.equal(r.data.settings.keyConfigured,true);assert.equal(r.data.settings.keyUsable,true);assert.equal(r.data.settings.executionEnabled,false);assert.ok(!JSON.stringify(r.data).includes(secret));
+  await queue;const stored=(await db.query('SELECT key_envelope FROM provider_settings')).rows[0].key_envelope;assert.ok(!stored.includes(secret));assert.match(stored,/^v1\./);
+  await db.exec('SET ROLE veyra_runtime');try {await assert.rejects(db.query('SELECT * FROM provider_settings'),/permission denied/);} finally {await db.exec('RESET ROLE');}
+  r=await call(path,{session:admin});assert.equal(r.response.status,200);assert.ok(!JSON.stringify(r.data).includes(secret));assert.ok(!JSON.stringify(r.data).includes(stored));
+  r=await call(path,{method:'POST',session:admin,data:{model:'other/model'}});assert.equal(r.response.status,200);assert.equal(r.data.settings.model,'other/model');
+  await queue;assert.equal((await db.query('SELECT key_envelope FROM provider_settings')).rows[0].key_envelope,stored);
+  const audits=(await db.query("SELECT data FROM platform_events WHERE action='provider.openrouter.settings'")).rows;assert.ok(audits.length>=2);assert.ok(!JSON.stringify(audits).includes(secret));assert.ok(!JSON.stringify(audits).includes(stored));
+  await db.exec('REVOKE INSERT ON platform_events FROM veyra_ops_runtime');
+  try {r=await call(path,{method:'POST',session:admin,data:{model:'changed/model',apiKey:'replacement-key-fixture-123'}});assert.equal(r.response.status,503);}
+  finally {await queue;await db.exec('GRANT INSERT ON platform_events TO veyra_ops_runtime');}
+  await queue;const after=(await db.query('SELECT model,key_envelope FROM provider_settings')).rows[0];assert.equal(after.model,'other/model');assert.equal(after.key_envelope,stored);
+  r=await call(path,{method:'POST',session:admin,data:{model:'other/model',clearKey:true}});assert.equal(r.response.status,200);assert.equal(r.data.settings.keyConfigured,false);
+  await queue;await db.exec('DELETE FROM login_rate_limits');
 });
 
 test('client attests, staff reviews, and tenant B cannot guess tenant A records',async()=>{

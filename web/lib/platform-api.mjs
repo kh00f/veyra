@@ -4,6 +4,7 @@ import { buildReport, ReportLimitError } from './report.mjs';
 import { dashboardBreakdowns } from './dashboard.mjs';
 import { hashPassword, verifyPassword, validPassword } from './passwords.mjs';
 import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
+import { validModel, validProviderKey, masterKeyReady, encryptProviderKey, decryptProviderKey, providerStatus } from './provider-settings.mjs';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,9 +47,9 @@ export function createOperationsStore(pool) {
         FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname='public'
         LEFT JOIN pg_class c ON c.relnamespace=n.oid AND c.relkind='r' AND c.relname=ANY($1::text[])
         WHERE r.rolname=current_user AND r.rolname='veyra_ops_runtime'
-        GROUP BY r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication`, [['users','tenants','engagements','web_credentials','web_sessions','platform_events']]);
+        GROUP BY r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication`, [['users','tenants','engagements','web_credentials','web_sessions','platform_events','provider_settings']]);
       const role = safety.rows[0];
-      if (!role || role.rolsuper || !role.rolbypassrls || role.rolcreaterole || role.rolcreatedb || role.rolinherit || role.rolreplication || role.elevated_member || role.owns_tables || role.table_count !== 6) throw new Error('operations database role is unsafe');
+      if (!role || role.rolsuper || !role.rolbypassrls || role.rolcreaterole || role.rolcreatedb || role.rolinherit || role.rolreplication || role.elevated_member || role.owns_tables || role.table_count !== 7) throw new Error('operations database role is unsafe');
       const result = await work(client); await client.query('COMMIT'); begun = false; return result;
     } catch (error) {
       if (begun) { try { await client.query('ROLLBACK'); } catch { discard = new Error('rollback failed'); } }
@@ -72,7 +73,7 @@ function safeEqualHash(value, expected) {
   return timingSafeEqual(Buffer.from(hash(value),'hex'), Buffer.from(expected,'hex'));
 }
 
-export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embeddedPreview = false }) {
+export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embeddedPreview = false, providerSettingsKey }) {
   const ops = opsPool ? createOperationsStore(opsPool) : null;
   if (appOrigin) {
     const origin = new URL(appOrigin);
@@ -225,6 +226,33 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
       }
       if (path.startsWith('/api/staff/')) {
         const actor = await requireActor(req,{roles:['admin','employee'],write:req.method === 'POST'});
+        if (path === '/api/staff/provider-settings' && req.method === 'GET') {
+          if (actor.role !== 'admin') fail(403,'Not permitted.');
+          const settings=await ops.transaction(async db => providerStatus((await db.query('SELECT model,key_envelope,updated_at FROM provider_settings WHERE singleton=true')).rows[0],providerSettingsKey));
+          reply(res,200,{settings});return true;
+        }
+        if (path === '/api/staff/provider-settings' && req.method === 'POST') {
+          if (actor.role !== 'admin') fail(403,'Not permitted.');
+          const input=await body(req);
+          if (Object.keys(input).some(key=>!['model','apiKey','clearKey'].includes(key)) || !validModel(input.model) || (input.apiKey !== undefined && input.apiKey !== '' && !validProviderKey(input.apiKey)) || (input.clearKey !== undefined && typeof input.clearKey !== 'boolean') || (input.clearKey === true && !!input.apiKey)) fail(400,'Invalid provider settings.');
+          const newKey=input.apiKey || null;
+          if (newKey && !masterKeyReady(providerSettingsKey)) fail(503,'Provider encryption is not configured on the server.');
+          const settings=await ops.transaction(async db => {
+            // Lock the active administrator and singleton to serialize concurrent
+            // edits and suspension. Audit failure rolls back the change.
+            if (!(await db.query("SELECT id FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE",[actor.id])).rows.length) fail(403,'Not permitted.');
+            const current=(await db.query('SELECT model,key_envelope,updated_at FROM provider_settings WHERE singleton=true FOR UPDATE')).rows[0];
+            if (!current) throw new Error('provider settings unavailable');
+            let envelope=current.key_envelope;
+            if (input.clearKey === true) envelope=null;
+            else if (newKey) envelope=encryptProviderKey(newKey,providerSettingsKey);
+            else if (envelope) { try { decryptProviderKey(envelope,providerSettingsKey); } catch { fail(503,'Stored provider key cannot be decrypted. Restore the server encryption key or replace the provider key.'); } }
+            const row=(await db.query('UPDATE provider_settings SET model=$1,key_envelope=$2,updated_at=now(),updated_by_user_id=$3 WHERE singleton=true RETURNING model,key_envelope,updated_at',[input.model,envelope,actor.id])).rows[0];
+            await event(db,actor.id,'provider.openrouter.settings',null,null,{model:input.model,keyChanged:!!newKey,keyRemoved:input.clearKey===true});
+            return providerStatus(row,providerSettingsKey);
+          });
+          reply(res,200,{settings});return true;
+        }
         if (path === '/api/staff/engagements' && req.method === 'GET') {
           const rows = await ops.transaction(async db => (await db.query(`SELECT e.id,e.tenant_id,t.name AS tenant_name,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,e.status,e.created_at FROM engagements e JOIN tenants t ON t.id=e.tenant_id ORDER BY CASE WHEN e.status='pending_review' THEN 0 ELSE 1 END,e.created_at DESC LIMIT 500`)).rows);
           reply(res,200,{engagements:rows}); return true;

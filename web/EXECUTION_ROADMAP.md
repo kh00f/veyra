@@ -16,6 +16,8 @@ The [tool-boundary lab](TOOL_BOUNDARY_LAB.md) adds a non-executable candidate sc
 
 A separate web-only deny-all registry interception experiment now tests the actual, unchanged CLI loop with a stubbed provider. It blocks dispatch through that registry even after an accepted plan callback, but a regression test also demonstrates that a preloaded registry reference bypasses the hook. It is disconnected from the portal and is neither process isolation nor a safe execution boundary. See [tool-boundary lab](TOOL_BOUNDARY_LAB.md).
 
+Administrators can now store a platform-wide OpenRouter model and an encrypted API key in portal settings. This does not validate the credential or connect it to the prototype worker; no execution is enabled. The master encryption key remains a deployment secret.
+
 The selected deployment target is Docker with OpenRouter. An **unwired, tool-free worker prototype** runs the unchanged CLI loop and sends its provider request to a separately callable OpenRouter broker over a test protocol; tests stub the provider. Proposed Docker arguments remove external networking and restrict the container, but Docker is unavailable in this preview and those controls have not been tested. There is no portal endpoint, production supervisor, tenant-bound worker identity, durable worker audit, action approval or target access. See [worker prototype](agent-worker/README.md).
 
 ## Required next stages

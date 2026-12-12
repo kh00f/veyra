@@ -24,14 +24,14 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
     await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
     await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
-    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
     function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
     tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
     const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
     await admin.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
     await admin.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(password)]);
     server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,origin=base.replace('127.0.0.1','localhost');
-    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
+    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin,providerSettingsKey:'b'.repeat(64)});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
     async function call(path,{method='GET',data,session}={}) {
       const headers={origin};if(method==='POST')headers['content-type']='application/json';
       if(session){headers.cookie=session.cookie;headers['x-csrf-token']=session.csrf;}
@@ -42,6 +42,9 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
       if(r.status===200){const cookies=r.response.headers.getSetCookie();r.session={cookie:cookies.map(c=>c.split(';')[0]).join('; '),csrf:cookies.find(c=>c.startsWith('__Host-veyra_csrf=')).split(';')[0].split('=')[1]};}return r;
     }
     const root=await login('admin@example.test',password);assert.equal(root.status,200);const staff=root.session;
+    const provider=await call('/api/staff/provider-settings',{method:'POST',session:staff,data:{model:'openrouter/free',apiKey:'sk-or-test-disposable-fixture'}});assert.equal(provider.status,200);assert.equal(provider.data.settings.keyUsable,true);assert.ok(!JSON.stringify(provider.data).includes('sk-or-test-disposable-fixture'));
+    const cipher=(await admin.query('SELECT key_envelope FROM provider_settings')).rows[0].key_envelope;assert.ok(!cipher.includes('sk-or-test-disposable-fixture'));
+    await assert.rejects(tenantPool.query('SELECT * FROM provider_settings'),/permission denied/);
     const tenantA=await call('/api/staff/tenants',{method:'POST',session:staff,data:{name:'Real PG tenant A',email:'a@example.test',initialPassword:'temporary-password-123'}});assert.equal(tenantA.status,201);
     const tenantB=await call('/api/staff/tenants',{method:'POST',session:staff,data:{name:'Real PG tenant B',email:'b@example.test',initialPassword:'temporary-password-123'}});assert.equal(tenantB.status,201);
     async function client(email){const temp=await login(email,'temporary-password-123');assert.equal(temp.status,200);assert.equal(temp.data.mustChangePassword,true);assert.equal((await call('/api/auth/change-password',{method:'POST',session:temp.session,data:{currentPassword:'temporary-password-123',newPassword:'personal-password-456'}})).status,200);const ready=await login(email,'personal-password-456');assert.equal(ready.status,200);return ready.session;}
