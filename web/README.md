@@ -98,6 +98,10 @@ The test reads the connection string from `VEYRA_TEST_DATABASE_URL`; do not put 
 
 `lib/execution-policy.mjs` is an isolated, test-only plan-review prototype, not an execution gate. It accepts no production tools by default, has no API or worker integration, and never contacts a target. A matching plan digest does not constitute human approval. It deliberately rejects many target/scope forms and does not enforce DNS, redirects, egress, subprocess isolation, or tool execution. See [EXECUTION_ROADMAP.md](EXECUTION_ROADMAP.md) for the remaining safety and delivery steps. The client Agent workspace displays approved scopes as readiness information only; it cannot start sessions or submit prompts. Agent execution remains disabled.
 
+## Offline tool-boundary lab
+
+`lib/tool-boundary-lab.mjs` simulates review and invocation checks for a narrow, non-executable `http_request` candidate. It cannot run a tool or verify a real approval, persist an audit or prevent replay. Its caller-supplied fixtures are never authorization. A separate isolated test exercises the unchanged CLI tool with a stubbed `fetch`; it is skipped if Node lacks `--experimental-strip-types`. No web execution has been enabled. See [TOOL_BOUNDARY_LAB.md](TOOL_BOUNDARY_LAB.md) for the candidate, limitations and prerequisites.
+
 ## Landing-page motion
 
 The landing page uses Lenis for smooth wheel scrolling and CSS-sticky scenes whose diagrams, radar and counters are scrubbed from scroll progress. Its canvas is decorative and makes no network requests. On narrow/short viewports, if content does not fit, or with reduced motion, scenes use normal static layout. Reduced motion also skips the boot and stops the canvas. The boot can be skipped on interaction and is shown once per browser session.
