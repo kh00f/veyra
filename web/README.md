@@ -1,12 +1,12 @@
 # VEYRA web platform
 
-This independent web application does not modify or run the CLI. It provides the public landing page and demo-request intake, plus an admin-provisioned client and staff portal at `/portal`. Requests for assisted and sandbox demos are leads for human review, **not scans or automatic sandbox provisioning**.
+This independent web application does not modify the CLI or run its agent loop. It reuses the CLI skill loader and router for read-only suggestions. It provides the public landing page and demo-request intake, plus an admin-provisioned client and staff portal at `/portal`. Requests for assisted and sandbox demos are leads for human review, **not scans or automatic sandbox provisioning**.
 
 The portal supports client engagement requests with authorization attestation, staff approval or rejection, tenant-scoped findings and audit views, staff lead review, and administrator provisioning of organizations, client seats and employee accounts. Admins can suspend individual client seats, employees, or whole organizations; suspension revokes their sessions. New accounts must change their temporary password. There is no self-registration, billing, worker, live agent, or execution endpoint. Stored agent-session and approval tables are shapes only, not an enforcement mechanism.
 
 ## Preview without a database
 
-Node 22+ is required:
+Node 22.6 or newer is required; the web scripts enable Node’s TypeScript type stripping to import the unchanged CLI skill loader:
 
 ```sh
 cd web
@@ -69,6 +69,14 @@ In an engagement’s detail view, clients and authorized staff can download a co
 
 Report generation requires an authenticated, CSRF-protected request and records an append-only `report.generated` event with actor, timestamp and count, not the evidence itself. The event records generation, not proof that the browser saved the file. The report exists in the response and downloaded file, not in server-side report storage; protect the browser, download location, backups and subsequent sharing. Files have no access controls once downloaded. Reports refuse rather than silently truncate above 1,000 findings or 4 MiB. PDF, signed/immutable report archives, historical versions, and human report publication/review workflows are not implemented. Real PostgreSQL snapshot and concurrency behavior requires deployment validation.
 
+## Read-only CLI skill suggestions
+
+In Agent workspace, a signed-in client can select an active, attested engagement and enter a short task to get a keyword-based skill suggestion from the existing CLI `loadSkills` and `routeSkill` functions. Skills remain deployment-managed files under the repository's `skills/` directory and are read on demand. The response contains only skill metadata, not the skill body or tool list. This is deterministic routing, **not an agent, model response, scan or tool execution**. It does not contact the target or a provider. The selected skill is not an executable plan or authorization.
+
+The request requires CSRF protection and an engagement in the caller's tenant; an audit event records the actor and matched skill ID, not the task text. Do not put credentials or secrets in the task. The task remains in the browser until cleared or signed out. Restrict who can edit the disk-based skill files and deploy the repository's `src/skills/loader.ts` and `skills/` alongside `web/`; if they or Node's type stripping are unavailable, suggestions fail closed. This endpoint currently has no dedicated per-user rate limit; add one before production exposure.
+
+A regression test imports the actual CLI agent loop in a child process with an inert tool and fully stubbed provider to demonstrate why the direct loop is not yet safe to expose. It verifies that an unplanned tool call currently bypasses the plan callback. No CLI source was modified.
+
 ## Manual plan reviews
 
 Clients can submit a free-text proposal for an active attested engagement; staff can record one decision with a reason, either endorsement for discussion or a request for changes. Requests capture an immutable scope snapshot, expire after seven days if undecided, and generate audit events. Review requires the organization and engagement to remain active and the scope to match the snapshot. Lists show at most 200 requests; there is no pagination. Do not submit passwords, API keys or other secrets: submissions and decisions are stored as entered, without automatic secret redaction.
@@ -98,7 +106,7 @@ Existing CLI tools are deliberately not exposed: plan authorization and generic 
 `test/real-postgres.test.mjs` is skipped by default. It creates VEYRA roles and migrations and performs writes, so run it **only against a brand-new isolated disposable PostgreSQL cluster**, never a shared or production cluster. It requires a sufficiently privileged test connection and refuses to start if the VEYRA roles or public schema objects already exist. It does not remove created roles or schema afterward; dispose of the entire cluster when done. Set the URL using your secure local environment, then run:
 
 ```sh
-VEYRA_DISPOSABLE_POSTGRES=1 node --test test/real-postgres.test.mjs
+VEYRA_DISPOSABLE_POSTGRES=1 node --experimental-strip-types --test test/real-postgres.test.mjs
 ```
 
 The test reads the connection string from `VEYRA_TEST_DATABASE_URL`; do not put real deployment secrets in test output or a committed file. Test the exact target version and configuration separately.

@@ -133,6 +133,24 @@ test('client attests, staff reviews, and tenant B cannot guess tenant A records'
   assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.length,2);
 });
 
+test('actual CLI skill routing is client-scoped, audited without prompts and cannot run tools',async()=>{
+  const task='Please identify technology marker-privacy-test';const data={engagementId,task};
+  assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:clientA,csrf:false,data})).response.status,403);
+  assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:clientB,data})).response.status,400);
+  assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:admin,data})).response.status,403);
+  assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:clientA,data:{...data,task:' '.repeat(4)}})).response.status,400);
+  assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:clientA,data:{...data,task:'x'.repeat(501)}})).response.status,400);
+  const routed=await call('/api/client/skill-suggestions',{method:'POST',session:clientA,data});assert.equal(routed.response.status,200);
+  assert.deepEqual(routed.data.suggestion,{id:'recon/tech-fingerprinting',name:'Technology Fingerprinting',category:'recon'});
+  const unknown=await call('/api/client/skill-suggestions',{method:'POST',session:clientA,data:{...data,task:'qzxvww'}});assert.equal(unknown.response.status,200);assert.equal(unknown.data.suggestion,null);
+  const audit=(await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events;
+  const events=audit.filter(e=>e.data?.action==='skill_suggestion.viewed');assert.equal(events.length,2);assert.ok(events.some(e=>e.data.skillId==='recon/tech-fingerprinting'));assert.ok(!JSON.stringify(events).includes('marker-privacy-test'));
+  await queue;await db.exec('REVOKE INSERT ON audit_events FROM veyra_runtime');
+  try {assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:clientA,data})).response.status,503);}
+  finally {await queue;await db.exec('GRANT INSERT ON audit_events TO veyra_runtime');}
+  assert.equal((await fetch(base+'/api/run',{method:'POST'})).status,404);
+});
+
 test('manual plans are tenant-isolated, immutable, reviewed once, and never execute',async()=>{
   const payload={engagementId,intent:'Review the proposed scope',actions:'Tool: example; target: example.test; parameters: passive only'};
   assert.equal((await call('/api/client/manual-plans',{method:'POST',session:clientA,csrf:false,data:payload})).response.status,403);

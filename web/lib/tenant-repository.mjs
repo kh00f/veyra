@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildReport } from './report.mjs';
 import { dashboardBreakdowns } from './dashboard.mjs';
+import { suggestSkill } from './skill-suggestions.mjs';
 import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -110,6 +111,17 @@ export function createTenantRepository(pool, principal) {
         const row=(await client.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[planId,tenantId,eid,userId,review.plan.intent,JSON.stringify(actions),JSON.stringify(scope),review.planDigest])).rows[0];
         await appendAudit(client,eid,{kind:'engagement',data:{action:'structured_plan.submitted',id:planId,actor:userId}});
         return {...row,status:'pending'};
+      });
+    },
+    async previewSkillSuggestion(input) {
+      const eid=id(input?.engagementId,'engagement id'), task=text(input?.task,'task',500);
+      return transaction(async client => {
+        const engagement=(await client.query("SELECT id FROM engagements WHERE tenant_id=$1 AND id=$2 AND status='active' AND authorization_attestation=true FOR SHARE",[tenantId,eid])).rows[0];
+        if(!engagement) throw new Error('active engagement is required');
+        const suggestion=await suggestSkill(task);
+        // The free-text task is intentionally not persisted in audit records.
+        await appendAudit(client,eid,{kind:'engagement',data:{action:'skill_suggestion.viewed',actor:userId,skillId:suggestion?.id ?? null}});
+        return suggestion;
       });
     },
     async listManualPlans() {

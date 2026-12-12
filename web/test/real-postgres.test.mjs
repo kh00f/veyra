@@ -49,6 +49,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const eng=await call('/api/client/engagements',{method:'POST',session:a,data:{target:'example.test',inScope:['example.test'],outOfScope:[],authorizedBy:'Owner',authorizationRef:'contract',attestation:true}});assert.equal(eng.status,201);
     const eid=eng.data.engagement.id;assert.equal((await call(`/api/client/engagements/${eid}`,{session:b})).status,404);
     assert.equal((await call(`/api/staff/engagements/${eid}/review`,{method:'POST',session:staff,data:{decision:'approve',reason:'Reviewed'}})).status,200);
+    const skill=await call('/api/client/skill-suggestions',{method:'POST',session:a,data:{engagementId:eid,task:'identify technology'}});assert.equal(skill.status,200);assert.equal(skill.data.suggestion.id,'recon/tech-fingerprinting');assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:b,data:{engagementId:eid,task:'identify technology'}})).status,400);
     const plan=await call('/api/client/manual-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Discuss scope',actions:'Proposed steps only'}});assert.equal(plan.status,201);
     assert.equal((await call('/api/client/manual-plans',{session:b})).data.plans.length,0);
     const reviews=await Promise.all(['endorsed','changes_requested'].map(decision=>call(`/api/staff/manual-plans/${plan.data.plan.id}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));

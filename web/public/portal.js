@@ -46,6 +46,7 @@
     $('#seat-tenant').replaceChildren(new Option('Select an organization',''));
     $('#manual-plan-engagement').replaceChildren(new Option('Select an engagement',''));
     $('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));
+    $('#skill-engagement').replaceChildren(new Option('Select an engagement',''));$('#skill-suggestion-result').replaceChildren();$('#skill-suggestion-result').hidden=true;
     const changeError=$('#change-error'); if (changeError) changeError.remove();
     $('#change-form').reset(); $('#login-form').reset(); hideMessage();
   }
@@ -156,13 +157,24 @@
   }
   async function loadAgentReadiness() {
     const [list,review,structured]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans'),api('/api/client/structured-plans')]);
-    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
+    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));$('#skill-engagement').replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
     const active=list.engagements.filter(eng=>eng.status==='active');
     if(!active.length)empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
-    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));$('#structured-plan-engagement').add(new Option(eng.target,eng.id));});
+    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));$('#structured-plan-engagement').add(new Option(eng.target,eng.id));$('#skill-engagement').add(new Option(eng.target,eng.id));});
     if(!review.plans.length)empty(plans,'No manual plan reviews submitted.');else review.plans.forEach(plan=>plans.append(manualPlanCard(plan)));
     renderStructuredPlans(structured.plans,false);
   }
+  $('#skill-suggestion-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form),result=$('#skill-suggestion-result');
+    const engagementId=data.get('engagementId'),task=data.get('task');result.hidden=true;result.replaceChildren();
+    submit(button,async()=>{const {suggestion}=await api('/api/client/skill-suggestions',{method:'POST',data:{engagementId,task}});
+      if(form.elements.engagementId.value!==engagementId || form.elements.task.value!==task)return;
+      if(suggestion){result.append(make('h3','','Suggested skill'),make('p','muted',`${suggestion.name} · ${suggestion.category}`),make('p','muted','Keyword match only. No agent, model, tool or network assessment was started.'));}
+      else result.append(make('h3','','No matching skill'),make('p','muted','Try a different description. No assessment was started.'));
+      result.hidden=false;
+    });
+  });
+  ['input','change'].forEach(name=>$('#skill-suggestion-form').addEventListener(name,()=>{$('#skill-suggestion-result').hidden=true;}));
   $('#manual-plan-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
     submit(button,async()=>{await api('/api/client/manual-plans',{method:'POST',data:{engagementId:data.get('engagementId'),intent:data.get('intent'),actions:data.get('actions')}});form.reset();await loadAgentReadiness();showMessage('Plan submitted for manual review. No agent activity was started.',true);});

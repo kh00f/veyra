@@ -188,6 +188,11 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
           let engagement; try { engagement = await repo.createEngagement(input); } catch (e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
           reply(res,201,{engagement}); return true;
         }
+        if (path === '/api/client/skill-suggestions' && req.method === 'POST') {
+          const input=await body(req);let suggestion;
+          try { suggestion=await repo.previewSkillSuggestion(input); } catch(e) { if (/required|invalid engagement id/i.test(e.message)) fail(400,e.message); throw e; }
+          reply(res,200,{suggestion});return true;
+        }
         if (path === '/api/client/dashboard' && req.method === 'GET') { reply(res,200,{stats:await repo.dashboard()}); return true; }
         if (path === '/api/client/structured-plans' && req.method === 'GET') { reply(res,200,{plans:await repo.listStructuredPlans()}); return true; }
         if (path === '/api/client/structured-plans' && req.method === 'POST') {

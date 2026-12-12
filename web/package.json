@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.mjs",
-    "start": "node server.mjs",
-    "test": "node --test"
+    "dev": "node --experimental-strip-types server.mjs",
+    "start": "node --experimental-strip-types server.mjs",
+    "test": "node --experimental-strip-types --test"
   },
   "dependencies": {
     "lenis": "^1.3.29",
@@ -13,5 +13,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1"
+  },
+  "engines": {
+    "node": ">=22.6.0"
   }
 }
