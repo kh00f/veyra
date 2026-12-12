@@ -186,6 +186,12 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
           let engagement; try { engagement = await repo.createEngagement(input); } catch (e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
           reply(res,201,{engagement}); return true;
         }
+        if (path === '/api/client/manual-plans' && req.method === 'GET') { reply(res,200,{plans:await repo.listManualPlans()}); return true; }
+        if (path === '/api/client/manual-plans' && req.method === 'POST') {
+          const input=await body(req);let plan;
+          try { plan=await repo.createManualPlan(input); } catch(e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
+          reply(res,201,{plan}); return true;
+        }
         const clientReport = path.match(/^\/api\/client\/engagements\/([0-9a-f-]+)\/report$/i);
         if (clientReport && req.method === 'POST') {
           await body(req);
@@ -208,6 +214,38 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
         if (path === '/api/staff/engagements' && req.method === 'GET') {
           const rows = await ops.transaction(async db => (await db.query(`SELECT e.id,e.tenant_id,t.name AS tenant_name,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,e.status,e.created_at FROM engagements e JOIN tenants t ON t.id=e.tenant_id ORDER BY CASE WHEN e.status='pending_review' THEN 0 ELSE 1 END,e.created_at DESC LIMIT 500`)).rows);
           reply(res,200,{engagements:rows}); return true;
+        }
+        if (path === '/api/staff/manual-plans' && req.method === 'GET') {
+          const plans=await ops.transaction(async db => (await db.query(`SELECT p.id,p.tenant_id,t.name AS tenant_name,p.engagement_id,e.status AS engagement_status,t.status AS tenant_status,
+            p.intent,p.proposed_actions,p.scope_snapshot,p.created_at,p.expires_at,
+            CASE WHEN d.id IS NOT NULL THEN d.decision WHEN p.expires_at<=now() THEN 'expired' ELSE 'pending' END AS status,d.reason,d.created_at AS decided_at
+            FROM manual_plan_requests p JOIN tenants t ON t.id=p.tenant_id JOIN engagements e ON e.id=p.engagement_id AND e.tenant_id=p.tenant_id
+            LEFT JOIN manual_plan_decisions d ON d.tenant_id=p.tenant_id AND d.request_id=p.id
+            ORDER BY CASE WHEN d.id IS NULL AND p.expires_at>now() THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200`)).rows);
+          reply(res,200,{plans}); return true;
+        }
+        const manualDecision=path.match(/^\/api\/staff\/manual-plans\/([0-9a-f-]+)\/decision$/i);
+        if (manualDecision && req.method === 'POST') {
+          const id=uuid(manualDecision[1]),input=await body(req),reason=str(input.reason,'review reason',2000);
+          if(!['endorsed','changes_requested'].includes(input.decision)) fail(400,'Invalid decision.');
+          const decision=await ops.transaction(async db => {
+            // Lock current tenant and engagement before review; an old or
+            // suspended engagement can never be endorsed here.
+            const plan=(await db.query(`SELECT p.id,p.tenant_id,p.engagement_id FROM manual_plan_requests p
+              JOIN tenants t ON t.id=p.tenant_id JOIN engagements e ON e.id=p.engagement_id AND e.tenant_id=p.tenant_id
+              WHERE p.id=$1 AND t.status='active' AND e.status='active' AND e.authorization_attestation=true AND p.expires_at>now()
+              AND p.scope_snapshot=jsonb_build_object('target',e.target,'inScope',e.in_scope,'outOfScope',e.out_of_scope,'authorizedBy',e.authorized_by,'authorizationRef',e.authorization_ref,'attestation',e.authorization_attestation)
+              FOR SHARE OF t,e`,[id])).rows[0];
+            if(!plan) fail(409,'Plan is unavailable, expired, or its engagement or scope has changed.');
+            const row=(await db.query(`INSERT INTO manual_plan_decisions (id,tenant_id,request_id,reviewer_user_id,decision,reason)
+              SELECT $1,$2,$3,$4,$5,$6 WHERE EXISTS (SELECT 1 FROM manual_plan_requests WHERE id=$3 AND expires_at>clock_timestamp())
+              ON CONFLICT (request_id) DO NOTHING RETURNING decision,reason,created_at`,[randomUUID(),plan.tenant_id,id,actor.id,input.decision,reason])).rows[0];
+            if(!row) fail(409,'Plan has expired or already been reviewed.');
+            const data={action:'manual_plan.reviewed',id,decision:input.decision,reason,actor:actor.id};
+            await db.query("INSERT INTO audit_events (id,tenant_id,engagement_id,kind,data) VALUES ($1,$2,$3,'engagement',$4)",[randomUUID(),plan.tenant_id,plan.engagement_id,JSON.stringify(data)]);
+            await event(db,actor.id,'manual_plan.reviewed',plan.tenant_id,id,data);
+            return row;
+          });reply(res,200,{decision});return true;
         }
         const staffReport = path.match(/^\/api\/staff\/engagements\/([0-9a-f-]+)\/report$/i);
         if (staffReport && req.method === 'POST') {

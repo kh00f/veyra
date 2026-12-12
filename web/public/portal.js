@@ -37,12 +37,13 @@
     return result;
   }
   function clearWorkspace() {
-    ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements'].forEach(id => document.getElementById(id).replaceChildren());
+    ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans'].forEach(id => document.getElementById(id).replaceChildren());
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
     ['client-detail-title','staff-detail-title','user-email','user-role','metric-reviews','metric-leads','metric-tenants'].forEach(id => { document.getElementById(id).textContent = ''; });
     $$('form',workspace).forEach(form => form.reset());
     $('#seat-tenant').replaceChildren(new Option('Select an organization',''));
+    $('#manual-plan-engagement').replaceChildren(new Option('Select an engagement',''));
     const changeError=$('#change-error'); if (changeError) changeError.remove();
     $('#change-form').reset(); $('#login-form').reset(); hideMessage();
   }
@@ -103,7 +104,7 @@
   }
 
   function errorText(error) { if (error.cancelled) return; if (error.status === 401) { authView();showNotice('Your session has ended. Please sign in again.'); } else showMessage(error.message); }
-  const labels={'client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
+  const labels={'client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
   async function go(view) {
     currentView=view; hideMessage(); $$('[data-screen]').forEach(section=>{section.hidden=section.dataset.screen!==view;});
     $$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view===view)); $('#crumb').textContent=labels[view] || view.toUpperCase();
@@ -117,6 +118,7 @@
     if(view==='client-agent') return loadAgentReadiness();
     if(view==='staff-overview') return loadOverview();
     if(view==='staff-reviews') return loadReviews();
+    if(view==='staff-plans') return loadManualPlans();
     if(view==='staff-leads') return loadLeads();
     if(view==='staff-tenants') return loadTenants();
     if(view==='staff-audit') return loadAudit();
@@ -132,12 +134,36 @@
     if(!engagements.length) return empty(container,'No engagements yet. Submit a scope to get started.');
     engagements.forEach(eng=>container.append(row(eng.target,`CREATED ${formatDate(eng.createdAt)}  /  ${eng.id}`,eng.status,[btn('View details ↗',()=>clientDetail(eng.id))])));
   }
-  async function loadAgentReadiness() {
-    const {engagements}=await api('/api/client/engagements'),container=$('#agent-engagements');container.replaceChildren();
-    const active=engagements.filter(eng=>eng.status==='active');
-    if(!active.length)return empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
-    active.forEach(eng=>container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})])));
+  function manualPlanCard(plan,staff=false) {
+    const card=make('article','review-card'),top=make('div','review-card-top'),title=make('div');
+    title.append(make('span','tenant-name',staff ? plan.tenant_name : 'MANUAL REVIEW'),make('h2','',plan.intent));top.append(title,badge(plan.status));card.append(top);
+    const scope=plan.scope_snapshot || {};
+    const details=make('div','review-meta');details.append(meta('TARGET',scope.target || '—'),meta('SUBMITTED',formatDate(plan.created_at)),meta('IN SCOPE',(scope.inScope || []).join(', ')),meta('OUT OF SCOPE',(scope.outOfScope || []).join(', ') || 'None'),meta('AUTHORIZED BY',scope.authorizedBy || '—'),meta('AUTHORIZATION REFERENCE',scope.authorizationRef || '—'),meta('EXPIRES',formatDate(plan.expires_at)));
+    if(staff)details.append(meta('CURRENT ENGAGEMENT',plan.engagement_status),meta('CURRENT ORGANIZATION',plan.tenant_status));card.append(details);
+    card.append(detailBlock('Proposed actions and targets (client supplied; not automatically validated)',plan.proposed_actions));
+    if(plan.reason)card.append(detailBlock('Review feedback',plan.reason));
+    if(staff && plan.status==='pending'){
+      if(plan.tenant_status!=='active'||plan.engagement_status!=='active')card.append(make('p','muted','Review unavailable while organization or engagement is inactive.'));
+      else {const actions=make('div','review-actions'),label=make('label','','REVIEW REASON'),input=make('input');input.placeholder='Document your decision';input.maxLength=2000;label.append(input);actions.append(label);
+        for(const [decision,caption,style] of [['endorsed','Endorse for discussion','primary'],['changes_requested','Request changes','outline']]){
+          const button=btn(caption,()=>submit(button,async()=>{if(!input.value.trim())throw new Error('A review reason is required.');await api(`/api/staff/manual-plans/${plan.id}/decision`,{method:'POST',data:{decision,reason:input.value}});await loadManualPlans();showMessage('Manual review recorded. Execution remains disabled.',true);}),style);actions.append(button);
+        }card.append(actions);}
+    }
+    return card;
   }
+  async function loadAgentReadiness() {
+    const [list,review]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans')]);
+    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
+    const active=list.engagements.filter(eng=>eng.status==='active');
+    if(!active.length)empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
+    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));});
+    if(!review.plans.length)empty(plans,'No manual plan reviews submitted.');else review.plans.forEach(plan=>plans.append(manualPlanCard(plan)));
+  }
+  $('#manual-plan-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
+    submit(button,async()=>{await api('/api/client/manual-plans',{method:'POST',data:{engagementId:data.get('engagementId'),intent:data.get('intent'),actions:data.get('actions')}});form.reset();await loadAgentReadiness();showMessage('Plan submitted for manual review. No agent activity was started.',true);});
+  });
+  async function loadManualPlans(){const {plans}=await api('/api/staff/manual-plans'),container=$('#staff-plans');container.replaceChildren();if(!plans.length)return empty(container,'No manual plan reviews submitted.');plans.forEach(plan=>container.append(manualPlanCard(plan,true)));}
   async function clientDetail(id) {
     try {
       const [detail,findings,audit]=await Promise.all([api(`/api/client/engagements/${id}`),api(`/api/client/engagements/${id}/findings`),api(`/api/client/engagements/${id}/audit`)]);

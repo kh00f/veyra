@@ -41,9 +41,9 @@ export function createTenantRepository(pool, principal) {
         FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname = 'public'
         LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = ANY($1::text[]) AND c.relkind = 'r'
         WHERE r.rolname = current_user GROUP BY r.rolsuper, r.rolbypassrls`,
-        [['tenants','users','engagements','findings','finding_history','audit_events','agent_sessions','plan_approvals']]);
+        [['tenants','users','engagements','findings','finding_history','audit_events','agent_sessions','plan_approvals','manual_plan_requests','manual_plan_decisions']]);
       const role = safety.rows[0];
-      if (!role || role.rolsuper || role.rolbypassrls || role.elevated_member || role.owns_tables || role.table_count !== 8 || !role.rls_enforced) throw new Error('database role or row security is unsafe');
+      if (!role || role.rolsuper || role.rolbypassrls || role.elevated_member || role.owns_tables || role.table_count !== 10 || !role.rls_enforced) throw new Error('database role or row security is unsafe');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       const access = await client.query("SELECT u.id FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1 AND u.tenant_id = $2 AND u.role = 'client' AND u.status = 'active' AND t.status = 'active'", [userId, tenantId]);
       if (!access.rows.length) throw new Error('account unavailable');
@@ -83,6 +83,23 @@ export function createTenantRepository(pool, principal) {
     },
     async listEngagements() {
       return transaction(async client => (await client.query('SELECT * FROM engagements WHERE tenant_id = $1 ORDER BY created_at DESC, id LIMIT 500', [tenantId])).rows.map(engagement));
+    },
+    async listManualPlans() {
+      return transaction(async client => (await client.query(`SELECT p.id,p.engagement_id,p.intent,p.proposed_actions,p.scope_snapshot,p.created_at,p.expires_at,
+        CASE WHEN d.id IS NOT NULL THEN d.decision WHEN p.expires_at<=now() THEN 'expired' ELSE 'pending' END AS status,
+        d.reason,d.created_at AS decided_at FROM manual_plan_requests p LEFT JOIN manual_plan_decisions d ON d.tenant_id=p.tenant_id AND d.request_id=p.id
+        WHERE p.tenant_id=$1 ORDER BY p.created_at DESC,p.id LIMIT 200`,[tenantId])).rows);
+    },
+    async createManualPlan(input) {
+      const eid=id(input?.engagementId,'engagement id'), intent=text(input?.intent,'intent',500), actions=text(input?.actions,'proposed actions',6000);
+      return transaction(async client => {
+        const eng=(await client.query("SELECT target,in_scope,out_of_scope,authorized_by,authorization_ref,authorization_attestation FROM engagements WHERE tenant_id=$1 AND id=$2 AND status='active' AND authorization_attestation=true FOR SHARE",[tenantId,eid])).rows[0];
+        if(!eng) throw new Error('active engagement is required');
+        const snapshot={target:eng.target,inScope:eng.in_scope,outOfScope:eng.out_of_scope,authorizedBy:eng.authorized_by,authorizationRef:eng.authorization_ref,attestation:eng.authorization_attestation};
+        const row=(await client.query('INSERT INTO manual_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,proposed_actions,scope_snapshot) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,engagement_id,intent,proposed_actions,scope_snapshot,created_at,expires_at',[randomUUID(),tenantId,eid,userId,intent,actions,JSON.stringify(snapshot)])).rows[0];
+        await appendAudit(client,eid,{kind:'engagement',data:{action:'manual_plan.submitted',id:row.id,actor:userId}});
+        return {...row,status:'pending'};
+      });
     },
     // Internal groundwork only, not exposed as a manual or agent endpoint.
     async createFinding(engagementId, input) {

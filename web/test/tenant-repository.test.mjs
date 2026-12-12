@@ -19,9 +19,10 @@ before(async () => {
   db = await PGlite.create();
   await db.exec(await readFile(new URL('../db/001_leads.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../db/002_tenant_foundation.sql', import.meta.url),'utf8'));
-  await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS');
+  await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
   await db.exec(await readFile(new URL('../db/003_runtime_grants.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../db/006_engagement_attestation.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../db/008_manual_plan_reviews.sql', import.meta.url),'utf8'));
   await db.query("INSERT INTO tenants (id,name,status) VALUES ($1,'A','active'),($2,'B','active'),($3,'C','suspended')", [TENANT_A,TENANT_B,TENANT_C]);
   await db.query("INSERT INTO users (id,tenant_id,email,role) VALUES ($1,$2,'a@example.test','client'),($3,$4,'b@example.test','client'),($5,$6,'c@example.test','client')", [USER_A,TENANT_A,USER_B,TENANT_B,USER_C,TENANT_C]);
   await db.exec('SET ROLE veyra_runtime');

@@ -1,8 +1,10 @@
 # Execution roadmap — disabled until the boundary is proven
 
-This document records outstanding work, not implemented product features. The current web app cannot create agent sessions, submit plans, approve plans, stream execution, or run any CLI tool. Existing `agent_sessions` and `plan_approvals` tables are initial shapes, not an operational approval system.
+This document records outstanding work, not implemented product features. The current web app cannot create agent sessions, approve plans for execution, stream execution, or run any CLI tool. Existing `agent_sessions` and `plan_approvals` tables are initial shapes, not an operational approval system.
 
 ## What exists now
+
+Clients can submit non-executable, free-text manual plan proposals for active attested engagements; staff can endorse them for discussion or request changes. Requests and one-time decisions are persisted, audited and tenant-isolated, with scope snapshots and a seven-day pending expiry. This workflow does not validate targets or constitute execution authorization and is not connected to the offline experiment or an agent. It does not replace the approval model below.
 
 `lib/execution-policy.mjs` is an **offline review experiment** only. It has no production adapters and is not wired to the server, CLI, worker, or any network. Given a server-owned test profile and a proposed list of exact tool inputs, it can form a bounded, deterministic snapshot of identity, intent, scope, input and profile metadata, and detect drift or expiration. It recognizes only a deliberately narrow subset: attested active engagements, ASCII DNS scopes (exact or wildcard, with wildcard including its apex), and HTTPS DNS targets without ports, credentials, query strings, fragments, percent encoding or dot segments. Unsupported forms fail closed, including some legitimate engagements. It has not resolved DNS and makes no network-safety guarantee. A matching digest **is not an approval or authorization**; any caller can construct one. The tests use a fictional profile, not a real tool adapter.
 

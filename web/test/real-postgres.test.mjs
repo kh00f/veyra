@@ -24,7 +24,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
     await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
     await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
-    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
     function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
     tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
     const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
@@ -49,6 +49,11 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const eng=await call('/api/client/engagements',{method:'POST',session:a,data:{target:'example.test',inScope:['example.test'],outOfScope:[],authorizedBy:'Owner',authorizationRef:'contract',attestation:true}});assert.equal(eng.status,201);
     const eid=eng.data.engagement.id;assert.equal((await call(`/api/client/engagements/${eid}`,{session:b})).status,404);
     assert.equal((await call(`/api/staff/engagements/${eid}/review`,{method:'POST',session:staff,data:{decision:'approve',reason:'Reviewed'}})).status,200);
+    const plan=await call('/api/client/manual-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Discuss scope',actions:'Proposed steps only'}});assert.equal(plan.status,201);
+    assert.equal((await call('/api/client/manual-plans',{session:b})).data.plans.length,0);
+    const reviews=await Promise.all(['endorsed','changes_requested'].map(decision=>call(`/api/staff/manual-plans/${plan.data.plan.id}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));
+    assert.deepEqual(reviews.map(r=>r.status).sort(),[200,409]);
+    assert.equal((await call('/api/client/manual-plans',{session:a})).data.plans.length,1);
     assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:a})).status,200);
     assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:b})).status,404);
     const employee=await call('/api/staff/employees',{method:'POST',session:staff,data:{email:'employee@example.test',initialPassword:'temporary-password-123'}});assert.equal(employee.status,201);

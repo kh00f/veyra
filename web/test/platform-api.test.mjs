@@ -51,7 +51,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -131,6 +131,38 @@ test('client attests, staff reviews, and tenant B cannot guess tenant A records'
   assert.equal(reviewed.response.status,200);assert.equal(reviewed.data.engagement.status,'active');
   assert.equal((await call(`/api/staff/engagements/${engagementId}/review`,{method:'POST',session:admin,data:{decision:'approve',reason:'Again'}})).response.status,409);
   assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.length,2);
+});
+
+test('manual plans are tenant-isolated, immutable, reviewed once, and never execute',async()=>{
+  const payload={engagementId,intent:'Review the proposed scope',actions:'Tool: example; target: example.test; parameters: passive only'};
+  assert.equal((await call('/api/client/manual-plans',{method:'POST',session:clientA,csrf:false,data:payload})).response.status,403);
+  assert.equal((await call('/api/client/manual-plans',{method:'POST',session:clientB,data:payload})).response.status,400);
+  assert.equal((await call('/api/client/manual-plans',{method:'POST',session:clientA,data:{...payload,actions:''}})).response.status,400);
+  const submitted=await call('/api/client/manual-plans',{method:'POST',session:clientA,data:payload});assert.equal(submitted.response.status,201);
+  const id=submitted.data.plan.id;assert.equal(submitted.data.plan.status,'pending');assert.deepEqual(submitted.data.plan.scope_snapshot.inScope,['example.test']);
+  assert.ok((await call('/api/client/manual-plans',{session:clientA})).data.plans.some(p=>p.id===id));
+  assert.equal((await call('/api/client/manual-plans',{session:clientB})).data.plans.length,0);
+  assert.equal((await call('/api/staff/manual-plans',{session:clientA})).response.status,403);
+  assert.equal((await call(`/api/staff/manual-plans/${id}/decision`,{method:'POST',session:clientA,data:{decision:'endorsed',reason:'No'}})).response.status,403);
+  const employee=(await login('employee@example.test','employee-secure-password')).session;
+  assert.equal((await call(`/api/staff/manual-plans/${id}/decision`,{method:'POST',session:employee,data:{decision:'endorsed',reason:' '}})).response.status,400);
+  const decisions=await Promise.all(['endorsed','changes_requested'].map(decision=>call(`/api/staff/manual-plans/${id}/decision`,{method:'POST',session:employee,data:{decision,reason:'Human review'}})));
+  assert.deepEqual(decisions.map(x=>x.response.status).sort(),[200,409]);
+  const plan=(await call('/api/client/manual-plans',{session:clientA})).data.plans.find(p=>p.id===id);assert.ok(['endorsed','changes_requested'].includes(plan.status));assert.equal(plan.reason,'Human review');
+  assert.ok((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.some(e=>e.data?.action==='manual_plan.reviewed'));
+  await queue;await assert.rejects(db.query("UPDATE manual_plan_requests SET intent='rewritten' WHERE id=$1",[id]),/append-only/);
+  await assert.rejects(db.query('DELETE FROM manual_plan_decisions WHERE request_id=$1',[id]),/append-only/);
+  const expired='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef';
+  await db.query(`INSERT INTO manual_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,proposed_actions,scope_snapshot,expires_at)
+    SELECT $1,$2,$3,$4,'Expired','No action',scope_snapshot,now()-interval '1 hour' FROM manual_plan_requests WHERE id=$5`,[expired,tenantA,engagementId,clientAId,id]);
+  assert.equal((await call(`/api/staff/manual-plans/${expired}/decision`,{method:'POST',session:admin,data:{decision:'endorsed',reason:'Late'}})).response.status,409);
+  assert.equal((await call('/api/client/manual-plans',{session:clientA})).data.plans.find(p=>p.id===expired).status,'expired');
+  const drift=(await call('/api/client/manual-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['changed.test'] WHERE id=$1",[engagementId]);
+  try {
+    assert.equal((await call(`/api/staff/manual-plans/${drift.id}/decision`,{method:'POST',session:admin,data:{decision:'endorsed',reason:'Scope changed'}})).response.status,409);
+  } finally { await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['example.test'] WHERE id=$1",[engagementId]); }
+  assert.equal((await fetch(base+'/api/sessions',{method:'POST'})).status,404);
 });
 
 test('suspension revokes sessions permanently, even after reinstatement',async()=>{
