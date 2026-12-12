@@ -16,6 +16,8 @@ The [tool-boundary lab](TOOL_BOUNDARY_LAB.md) adds a non-executable candidate sc
 
 A separate web-only deny-all registry interception experiment now tests the actual, unchanged CLI loop with a stubbed provider. It blocks dispatch through that registry even after an accepted plan callback, but a regression test also demonstrates that a preloaded registry reference bypasses the hook. It is disconnected from the portal and is neither process isolation nor a safe execution boundary. See [tool-boundary lab](TOOL_BOUNDARY_LAB.md).
 
+The selected deployment target is Docker with OpenRouter. An **unwired, tool-free worker prototype** runs the unchanged CLI loop and sends its provider request to a separately callable OpenRouter broker over a test protocol; tests stub the provider. Proposed Docker arguments remove external networking and restrict the container, but Docker is unavailable in this preview and those controls have not been tested. There is no portal endpoint, production supervisor, tenant-bound worker identity, durable worker audit, action approval or target access. See [worker prototype](agent-worker/README.md).
+
 ## Required next stages
 
 1. **Real PostgreSQL and security baseline.** An initial isolated PostgreSQL 16.16 integration test covers migrations, roles, tenant isolation, login, reports and selected concurrent revocation cases. Validate migrations, RLS, both database roles, pool cleanup, transaction isolation, concurrency, suspension and revocation on the actual target PostgreSQL version and infrastructure. Complete independent security review, MFA, credential recovery, deployment secrets, proxy-aware rate limiting, monitoring and incident procedures. No production readiness is claimed.

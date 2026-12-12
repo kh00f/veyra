@@ -69,6 +69,10 @@ In an engagement’s detail view, clients and authorized staff can download a co
 
 Report generation requires an authenticated, CSRF-protected request and records an append-only `report.generated` event with actor, timestamp and count, not the evidence itself. The event records generation, not proof that the browser saved the file. The report exists in the response and downloaded file, not in server-side report storage; protect the browser, download location, backups and subsequent sharing. Files have no access controls once downloaded. Reports refuse rather than silently truncate above 1,000 findings or 4 MiB. PDF, signed/immutable report archives, historical versions, and human report publication/review workflows are not implemented. Real PostgreSQL snapshot and concurrency behavior requires deployment validation.
 
+## Agent worker work in progress
+
+The planned deployment uses Docker and OpenRouter. The [worker prototype](agent-worker/README.md) exercises the unchanged CLI loop with tools disabled and a separately mediated provider request. It is **not connected to the portal**, has not been tested in Docker, and cannot scan. No OpenRouter credential is configured by this repository; keep future credentials in server-side secrets, never in browser code or chat.
+
 ## Read-only CLI skill suggestions
 
 In Agent workspace, a signed-in client can select an active, attested engagement and enter a short task to get a keyword-based skill suggestion from the existing CLI `loadSkills` and `routeSkill` functions. Skills remain deployment-managed files under the repository's `skills/` directory and are read on demand. The response contains only skill metadata, not the skill body or tool list. This is deterministic routing, **not an agent, model response, scan or tool execution**. It does not contact the target or a provider. The selected skill is not an executable plan or authorization.
