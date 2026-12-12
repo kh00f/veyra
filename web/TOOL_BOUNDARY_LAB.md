@@ -10,6 +10,12 @@ A separate test imports the **actual, unmodified CLI tool** in a child process w
 
 The CLI reads an entire response with `res.text()` before truncating output, follows DNS using the host environment, and has no enforceable network isolation. Manual redirects alone do not solve DNS rebinding, private addresses, proxy behavior or egress policy. Its synchronous audit callback is not a durable transactional audit boundary. Other CLI tools may access the network, spawn processes, write local files, or expand targets in ways that cannot be inferred from `safe` and `scopeRequired`. None are enabled by this work.
 
+## Web-only agent registry interception experiment
+
+`lib/deny-agent-tools.mjs` is a disconnected deny-all Node module-hook experiment. In a fresh child process, installed before importing CLI code, it substitutes an empty registry for the unchanged CLI loop. Tests run the actual loop against a fully stubbed provider: tool calls are rejected both directly and after an accepted `confirm_plan` callback; attempted registrations and query-string registry imports are rejected too. No provider or target is contacted. The experiment requires Node versions with `module.registerHooks` (Node 22.15 or newer); the test skips on older supported Node versions.
+
+**This is not a sandbox and must not be used to enable the agent.** The hook does not constrain direct imports, other registry paths, filesystem access, network access, subprocesses or native code. A separate test demonstrates that a reference to a registry loaded before the hook remains usable. Startup order and an empty catalogue alone do not establish security. No portal code imports this hook, no tool is enabled, and no human review becomes execution authorization. External isolation and an enforceable action-bound adapter remain necessary.
+
 ## What the fixture checks do not establish
 
 - The fixture's approval, identities, tenant state, clock, audit outcome and used action indexes are supplied by the caller. There is no authentication, durable audit, atomic reservation, revocation, concurrency or crash handling. The simulation does not consume actions and has no replay protection.

@@ -14,6 +14,8 @@ A separate structured preparation workflow persists one versioned HTTP GET/HEAD 
 
 The [tool-boundary lab](TOOL_BOUNDARY_LAB.md) adds a non-executable candidate schema and simulated invocation checks for the existing CLI `http_request`. A stubbed-fetch contract test checks the unchanged tool itself. All approval, audit and replay state is fictional and caller-supplied; no adapter, execution gate, durable execution authorization, or network isolation exists. This is research toward stage 3, not completion of it.
 
+A separate web-only deny-all registry interception experiment now tests the actual, unchanged CLI loop with a stubbed provider. It blocks dispatch through that registry even after an accepted plan callback, but a regression test also demonstrates that a preloaded registry reference bypasses the hook. It is disconnected from the portal and is neither process isolation nor a safe execution boundary. See [tool-boundary lab](TOOL_BOUNDARY_LAB.md).
+
 ## Required next stages
 
 1. **Real PostgreSQL and security baseline.** An initial isolated PostgreSQL 16.16 integration test covers migrations, roles, tenant isolation, login, reports and selected concurrent revocation cases. Validate migrations, RLS, both database roles, pool cleanup, transaction isolation, concurrency, suspension and revocation on the actual target PostgreSQL version and infrastructure. Complete independent security review, MFA, credential recovery, deployment secrets, proxy-aware rate limiting, monitoring and incident procedures. No production readiness is claimed.
