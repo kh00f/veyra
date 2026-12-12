@@ -84,20 +84,31 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
     const expired = embeddedPreview ? [cookieHeader(SESSION,'',{httpOnly:true,maxAge:0}),cookieHeader(CSRF,'',{maxAge:0})] : [];
     return [...expired,cookieHeader(SESSION,sessionToken,{httpOnly:true,maxAge,partitioned:embeddedPreview}),cookieHeader(CSRF,csrfToken,{maxAge,partitioned:embeddedPreview})];
   }
+  // Preview-only fallback for browsers that block even partitioned third-party
+  // cookies. Never accept this transport outside the explicit sandbox mode.
+  function sessionCredential(req) {
+    if (embeddedPreview && req.headers['x-veyra-preview-session'] !== undefined) {
+      const value = req.headers['x-veyra-preview-session'];
+      return typeof value === 'string' && TOKEN.test(value) ? {token:value, bearer:true} : null;
+    }
+    const value = cookies(req)[SESSION];
+    return TOKEN.test(value || '') ? {token:value,bearer:false} : null;
+  }
   async function session(req) {
-    const jar = cookies(req); if (!TOKEN.test(jar[SESSION] || '')) return null;
+    const credential = sessionCredential(req); if (!credential) return null;
     return ops.transaction(async db => {
       const row = (await db.query(`SELECT u.id,u.tenant_id,u.email,u.role,u.status,c.must_change_password,s.csrf_hash
         FROM web_sessions s JOIN users u ON u.id=s.user_id JOIN web_credentials c ON c.user_id=u.id
         LEFT JOIN tenants t ON t.id=u.tenant_id
         WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
-        AND u.status='active' AND (u.role <> 'client' OR t.status='active')`, [hash(jar[SESSION])])).rows[0];
+        AND u.status='active' AND (u.role <> 'client' OR t.status='active')`, [hash(credential.token)])).rows[0];
       return row || null;
     });
   }
   function csrfCheck(req, actor) {
     const jar = cookies(req), supplied = req.headers['x-csrf-token'];
-    if (typeof supplied !== 'string' || !TOKEN.test(supplied) || supplied !== jar[CSRF] || !safeEqualHash(supplied, actor.csrf_hash)) fail(403,'Invalid CSRF token.');
+    const credential = sessionCredential(req);
+    if (typeof supplied !== 'string' || !TOKEN.test(supplied) || !credential || (!credential.bearer && supplied !== jar[CSRF]) || !safeEqualHash(supplied, actor.csrf_hash)) fail(403,'Invalid CSRF token.');
   }
   async function requireActor(req, { roles, allowPasswordChange = false, write = false } = {}) {
     const actor = await session(req); if (!actor) fail(401,'Sign in required.');
@@ -137,7 +148,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
           await db.query("INSERT INTO web_sessions (token_hash,csrf_hash,user_id,expires_at) VALUES ($1,$2,$3,now()+interval '12 hours')", [hash(sessionToken),hash(csrfToken),account.id]);
           await event(db, account.id, 'auth.login', account.tenant_id, account.id);
         });
-        reply(res,200,{ok:true,mustChangePassword:account.must_change_password},{'Set-Cookie':sessionCookies(sessionToken,csrfToken)}); return true;
+        reply(res,200,{ok:true,mustChangePassword:account.must_change_password,...(embeddedPreview ? {previewSession:{token:sessionToken,csrf:csrfToken}} : {})},{'Set-Cookie':sessionCookies(sessionToken,csrfToken)}); return true;
       }
       if (path === '/api/auth/me' && req.method === 'GET') {
         const actor = await requireActor(req,{allowPasswordChange:true});
@@ -145,7 +156,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
       }
       if (path === '/api/auth/logout' && req.method === 'POST') {
         const actor = await requireActor(req,{allowPasswordChange:true,write:true}); await body(req);
-        const sessionToken = cookies(req)[SESSION];
+        const sessionToken = sessionCredential(req).token;
         await ops.transaction(async db => { await db.query('UPDATE web_sessions SET revoked_at=now() WHERE token_hash=$1 AND user_id=$2', [hash(sessionToken),actor.id]); await event(db,actor.id,'auth.logout',actor.tenant_id,actor.id); });
         reply(res,200,{ok:true},{'Set-Cookie':sessionCookies('','',0)}); return true;
       }

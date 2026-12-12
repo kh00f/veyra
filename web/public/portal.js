@@ -4,6 +4,13 @@
   const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
   const message = $('#message'), notice = $('#auth-notice');
   let user = null, currentView = '', epoch = 0, selectedSeatTenant = null;
+  // Only preview responses include this per-tab, test-data-only fallback. It
+  // avoids third-party cookie restrictions; production uses HttpOnly cookies.
+  const previewStorageKey='veyra-preview-session';
+  function readPreviewSession() { try { const value=JSON.parse(sessionStorage.getItem(previewStorageKey)); return value && /^[A-Za-z0-9_-]{43}$/.test(value.token) && /^[A-Za-z0-9_-]{43}$/.test(value.csrf) ? value : null; } catch { return null; } }
+  let previewSession=readPreviewSession();
+  function setPreviewSession(value) { previewSession=value; try { if(value) sessionStorage.setItem(previewStorageKey,JSON.stringify(value)); else sessionStorage.removeItem(previewStorageKey); } catch {} }
+
   // Cookies are shared across tabs; clear displayed tenant data if another tab
   // signs in or out, then re-check the current server-side session.
   const sessionChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('veyra-session') : null;
@@ -20,12 +27,13 @@
   function cookie(name) { const piece = document.cookie.split('; ').find(item => item.startsWith(`${name}=`)); return piece ? piece.slice(name.length + 1) : ''; }
   async function api(path, {method='GET',data} = {}) {
     const headers = {};
-    if (method === 'POST') { headers['content-type']='application/json'; headers['x-csrf-token']=cookie('__Host-veyra_csrf'); }
+    if (previewSession) headers['x-veyra-preview-session']=previewSession.token;
+    if (method === 'POST') { headers['content-type']='application/json'; headers['x-csrf-token']=previewSession ? previewSession.csrf : cookie('__Host-veyra_csrf'); }
     const requestEpoch = epoch;
     const response = await fetch(path,{method,headers,credentials:'same-origin',body:method === 'POST' ? JSON.stringify(data ?? {}) : undefined});
     const result = await response.json();
     if (requestEpoch !== epoch) { const error = new Error('Request cancelled.'); error.cancelled = true; throw error; }
-    if (!response.ok) { const error = new Error(result.error || 'Request failed.'); error.status=response.status; throw error; }
+    if (!response.ok) { if (response.status === 401 && path !== '/api/auth/login') setPreviewSession(null); const error = new Error(result.error || 'Request failed.'); error.status=response.status; throw error; }
     return result;
   }
   function clearWorkspace() {
@@ -67,13 +75,13 @@
     // A startup /me request may still be in flight. Its old 401 must not
     // overwrite the session created by this sign-in attempt.
     epoch++;
-    submit(button,async()=>{ const data=new FormData(form); await api('/api/auth/login',{method:'POST',data:{email:data.get('email'),password:data.get('password')}}); notifySessionChange(); form.reset(); const {user:account}=await api('/api/auth/me'); if(account.mustChangePassword){user=account;changeView();}else workspaceView(account); },'auth');
+    submit(button,async()=>{ const data=new FormData(form); const login=await api('/api/auth/login',{method:'POST',data:{email:data.get('email'),password:data.get('password')}}); setPreviewSession(login.previewSession || null); notifySessionChange(); form.reset(); const {user:account}=await api('/api/auth/me'); if(account.mustChangePassword){user=account;changeView();}else workspaceView(account); },'auth');
   });
   $('#change-form').addEventListener('submit', event => {
     event.preventDefault(); const form=event.currentTarget, button=$('button[type=submit]',form), data=new FormData(form);
-    submit(button,async()=>{ if(data.get('newPassword')!==data.get('confirmPassword')) throw new Error('New passwords do not match.'); await api('/api/auth/change-password',{method:'POST',data:{currentPassword:data.get('currentPassword'),newPassword:data.get('newPassword')}}); notifySessionChange(); form.reset(); authView(); showNotice('Password updated. Please sign in with your new password.',true); },'change');
+    submit(button,async()=>{ if(data.get('newPassword')!==data.get('confirmPassword')) throw new Error('New passwords do not match.'); await api('/api/auth/change-password',{method:'POST',data:{currentPassword:data.get('currentPassword'),newPassword:data.get('newPassword')}}); setPreviewSession(null); notifySessionChange(); form.reset(); authView(); showNotice('Password updated. Please sign in with your new password.',true); },'change');
   });
-  $$('.sign-out').forEach(button => button.addEventListener('click',()=>submit(button,async()=>{ await api('/api/auth/logout',{method:'POST'}); notifySessionChange(); authView(); showNotice('You have signed out.',true); },workspace.hidden ? 'change' : 'workspace')));
+  $$('.sign-out').forEach(button => button.addEventListener('click',()=>submit(button,async()=>{ await api('/api/auth/logout',{method:'POST'}); setPreviewSession(null); notifySessionChange(); authView(); showNotice('You have signed out.',true); },workspace.hidden ? 'change' : 'workspace')));
   function make(tag, className, text) { const el=document.createElement(tag); if(className) el.className=className; if(text !== undefined && text !== null) el.textContent=String(text); return el; }
   function btn(text, handler, className='row-button') { const el=make('button',className,text);el.type='button';el.addEventListener('click',handler);return el; }
   function badge(value) { const el=make('span',`badge ${String(value).replace(/[^a-z_]/gi,'')}`,String(value).replace(/_/g,' ')); return el; }

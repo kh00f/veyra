@@ -69,6 +69,7 @@ test('sign-in is protected, uses secure session cookies and fails closed', async
   assert.equal((await call('/api/auth/login',{method:'POST',data:{email:'admin@example.test',password:adminPassword},requestOrigin:'https://evil.example'})).response.status,403);
   assert.equal((await login('admin@example.test','wrong-password')).response.status,401);
   const result=await login('admin@example.test',adminPassword); assert.equal(result.response.status,200); admin=result.session;
+  assert.equal(Object.hasOwn(result.data,'previewSession'),false);
   assert.match(result.setCookies[0],/HttpOnly/);assert.match(result.setCookies[0],/Secure/);assert.match(result.setCookies[0],/SameSite=Strict/);
   assert.equal((await call('/api/auth/me',{session:admin})).data.user.role,'admin');
   assert.equal((await call('/api/staff/tenants',{method:'POST',session:admin,csrf:false,data:{}})).response.status,403);
@@ -87,15 +88,25 @@ test('embedded sandbox cookies are explicit, partitioned, CSRF-protected and res
   const url=`http://127.0.0.1:${previewServer.address().port}`;
   try {
     const result=await fetch(url+'/api/auth/login',{method:'POST',headers:{origin:previewOrigin,'content-type':'application/json'},body:JSON.stringify({email:'admin@example.test',password:adminPassword})});
-    assert.equal(result.status,200);const headers=result.headers.getSetCookie();assert.equal(headers.length,4);
+    assert.equal(result.status,200);const previewData=await result.json(),previewAuth=previewData.previewSession;assert.match(previewAuth.token,/^[A-Za-z0-9_-]{43}$/);assert.match(previewAuth.csrf,/^[A-Za-z0-9_-]{43}$/);const headers=result.headers.getSetCookie();assert.equal(headers.length,4);
     assert.ok(headers.slice(0,2).every(h=>/Max-Age=0/.test(h)&&/SameSite=Strict/.test(h)));
     const active=headers.slice(2);assert.ok(active.every(h=>/Secure/.test(h)&&/SameSite=None/.test(h)&&/Partitioned/.test(h)));assert.match(active[0],/HttpOnly/);
     const cookie=active.map(c=>c.split(';')[0]).join('; '),csrf=active[1].split(';')[0].split('=')[1];
     assert.equal((await fetch(url+'/api/auth/me',{headers:{cookie}})).status,200);
+    // A browser that blocks all third-party cookies can still use the
+    // sandbox-only per-tab bearer; production must refuse that transport.
+    const previewHeader={'x-veyra-preview-session':previewAuth.token};
+    assert.equal((await fetch(url+'/api/auth/me',{headers:{...previewHeader}})).status,200);
+    assert.equal((await fetch(url+'/api/auth/me',{headers:{...previewHeader,cookie:'__Host-veyra_session=stale'}})).status,200);
+    assert.equal((await fetch(base+'/api/auth/me',{headers:{...previewHeader}})).status,401);
+    assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{...previewHeader,origin:previewOrigin,'content-type':'application/json'},body:'{}'})).status,403);
+    assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{...previewHeader,origin:'https://evil.example','x-csrf-token':previewAuth.csrf,'content-type':'application/json'},body:'{}'})).status,403);
+
     assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:previewOrigin,'content-type':'application/json'},body:'{}'})).status,403);
     assert.equal((await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:'https://evil.example','x-csrf-token':csrf,'content-type':'application/json'},body:'{}'})).status,403);
-    const logout=await fetch(url+'/api/auth/logout',{method:'POST',headers:{cookie,origin:previewOrigin,'x-csrf-token':csrf,'content-type':'application/json'},body:'{}'});
+    const logout=await fetch(url+'/api/auth/logout',{method:'POST',headers:{...previewHeader,origin:previewOrigin,'x-csrf-token':previewAuth.csrf,'content-type':'application/json'},body:'{}'});
     assert.equal(logout.status,200);assert.equal(logout.headers.getSetCookie().length,4);assert.ok(logout.headers.getSetCookie().every(h=>/Max-Age=0/.test(h)));
+    assert.equal((await fetch(url+'/api/auth/me',{headers:{...previewHeader}})).status,401);
   } finally {await new Promise(resolve=>previewServer.close(resolve));}
 });
 
