@@ -19,11 +19,11 @@ async function readLimited(response, limit) {
 }
 
 /** Request one no-tools completion. fetchImpl is for isolated tests only. */
-export async function brokerOpenRouter(body, {apiKey,model,fetchImpl=globalThis.fetch} = {}) {
+export async function brokerOpenRouter(body, {apiKey,model,fetchImpl=globalThis.fetch,abortSignal} = {}) {
   if (typeof apiKey !== 'string' || !apiKey.trim() || apiKey.length > 4096 || /[\r\n]/.test(apiKey) || typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(model)) throw new Error('OpenRouter is not configured');
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).sort().join(',') !== 'messages,model' || body.model !== 'broker-owned-model' || !Array.isArray(body.messages) || body.messages.length !== 2 || body.messages[0]?.role !== 'system' || body.messages[1]?.role !== 'user' || body.messages.some(m=>!m || Object.keys(m).sort().join(',') !== 'content,role' || typeof m.content !== 'string' || !m.content.trim()) || Buffer.byteLength(JSON.stringify(body)) > MAX_BODY_BYTES) throw new Error('Provider request refused');
   const messages=[{role:'system',content:body.messages[0].content+'\n\nYou have no tools and cannot access or test any targets. Do not claim that a scan or tool ran.'},body.messages[1]];
-  const response = await fetchImpl(URL,{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${apiKey}`},body:JSON.stringify({model,messages,max_tokens:1024,stream:false}),redirect:'error',signal:AbortSignal.timeout(30_000)});
+  const response = await fetchImpl(URL,{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${apiKey}`},body:JSON.stringify({model,messages,max_tokens:1024,stream:false}),redirect:'error',signal:abortSignal ? AbortSignal.any([abortSignal,AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000)});
   if (!response.ok) { await response.body?.cancel().catch(()=>{}); throw new Error('Provider unavailable'); }
   let data; try { data=JSON.parse(await readLimited(response, MAX_RESPONSE_BYTES)); } catch { throw new Error('Invalid provider response'); }
   const message=data?.choices?.[0]?.message;
