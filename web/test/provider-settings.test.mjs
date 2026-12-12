@@ -10,5 +10,5 @@ test('provider secrets use randomized authenticated encryption and fail closed',
   const parts=first.split('.');parts[3]=(parts[3][0]==='a'?'b':'a')+parts[3].slice(1);assert.throws(()=>decryptProviderKey(parts.join('.'),master),/unavailable/);
   assert.throws(()=>encryptProviderKey(secret,'invalid'),/unavailable/);
   const status=providerStatus({model:'openrouter/free',key_envelope:first},'b'.repeat(64));assert.equal(status.keyConfigured,true);assert.equal(status.keyUsable,false);assert.ok(!JSON.stringify(status).includes(first));
-  assert.equal(validModel('openrouter/free'),true);assert.equal(validModel('https://evil.test/?key=x'),false);
+  assert.equal(validModel('openrouter/free'),true);assert.equal(validModel('https://evil.test/?key=x'),false);assert.equal(validModel('vendor/model:online'),false);assert.equal(validModel('perplexity/sonar-pro'),false);
 });

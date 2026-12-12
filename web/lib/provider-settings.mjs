@@ -5,7 +5,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 const AAD = Buffer.from('veyra.openrouter.api-key.v1');
 const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
 const secretPattern = /^[\x21-\x7e]{8,512}$/;
-export function validModel(value) { return typeof value === 'string' && modelPattern.test(value); }
+// Known search-enabled model variants are not suitable for the tool-free
+// assistant. This denylist is not exhaustive; operators must verify the model.
+export function validModel(value) { return typeof value === 'string' && modelPattern.test(value) && !/(?:^perplexity\/sonar|:online(?:$|:))/i.test(value); }
 export function validProviderKey(value) { return typeof value === 'string' && secretPattern.test(value); }
 export function masterKeyReady(value) { return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value); }
 export function encryptProviderKey(secret, masterKey) {

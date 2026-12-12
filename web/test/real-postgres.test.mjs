@@ -31,7 +31,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     await admin.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
     await admin.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(password)]);
     server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,origin=base.replace('127.0.0.1','localhost');
-    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin,providerSettingsKey:'b'.repeat(64)});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
+    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin,providerSettingsKey:'b'.repeat(64),providerFetch:async()=>new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'Fixture response, no scan.'}}]}),{status:200})});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
     async function call(path,{method='GET',data,session}={}) {
       const headers={origin};if(method==='POST')headers['content-type']='application/json';
       if(session){headers.cookie=session.cookie;headers['x-csrf-token']=session.csrf;}
@@ -52,6 +52,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const eng=await call('/api/client/engagements',{method:'POST',session:a,data:{target:'example.test',inScope:['example.test'],outOfScope:[],authorizedBy:'Owner',authorizationRef:'contract',attestation:true}});assert.equal(eng.status,201);
     const eid=eng.data.engagement.id;assert.equal((await call(`/api/client/engagements/${eid}`,{session:b})).status,404);
     assert.equal((await call(`/api/staff/engagements/${eid}/review`,{method:'POST',session:staff,data:{decision:'approve',reason:'Reviewed'}})).status,200);
+    const assistant=await call('/api/client/assistant',{method:'POST',session:a,data:{engagementId:eid,messages:[{role:'user',content:'fixture prompt'}],consent:true}});assert.equal(assistant.status,200);assert.equal(assistant.data.answer,'Fixture response, no scan.');assert.equal(assistant.data.executionEnabled,false);assert.equal((await call('/api/client/assistant',{method:'POST',session:b,data:{engagementId:eid,messages:[{role:'user',content:'fixture prompt'}],consent:true}})).status,400);
     const skill=await call('/api/client/skill-suggestions',{method:'POST',session:a,data:{engagementId:eid,task:'identify technology'}});assert.equal(skill.status,200);assert.equal(skill.data.suggestion.id,'recon/tech-fingerprinting');assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:b,data:{engagementId:eid,task:'identify technology'}})).status,400);
     const plan=await call('/api/client/manual-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Discuss scope',actions:'Proposed steps only'}});assert.equal(plan.status,201);
     assert.equal((await call('/api/client/manual-plans',{session:b})).data.plans.length,0);

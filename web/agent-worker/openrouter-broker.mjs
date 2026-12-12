@@ -1,4 +1,5 @@
-// Unwired provider broker prototype. Never pass the key into the worker.
+// Fixed-endpoint provider broker. The portal uses it for tool-free assistant
+// responses; the worker prototype remains unwired. Never pass keys to workers.
 // It supports one plain-text response only; it does not dispatch tools.
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 const MAX_BODY_BYTES = 131_072;

@@ -1,6 +1,6 @@
 # Execution roadmap — disabled until the boundary is proven
 
-This document records outstanding work, not implemented product features. The current web app cannot create agent sessions, approve plans for execution, stream execution, or run any CLI tool. Existing `agent_sessions` and `plan_approvals` tables are initial shapes, not an operational approval system.
+This document records outstanding work, not implemented product features. The current web app offers a tool-free OpenRouter assistant, but cannot create scanning agent sessions, approve plans for execution, stream execution, or run any CLI tool. Existing `agent_sessions` and `plan_approvals` tables are initial shapes, not an operational approval system.
 
 ## What exists now
 
@@ -16,9 +16,11 @@ The [tool-boundary lab](TOOL_BOUNDARY_LAB.md) adds a non-executable candidate sc
 
 A separate web-only deny-all registry interception experiment now tests the actual, unchanged CLI loop with a stubbed provider. It blocks dispatch through that registry even after an accepted plan callback, but a regression test also demonstrates that a preloaded registry reference bypasses the hook. It is disconnected from the portal and is neither process isolation nor a safe execution boundary. See [tool-boundary lab](TOOL_BOUNDARY_LAB.md).
 
-Administrators can now store a platform-wide OpenRouter model and an encrypted API key in portal settings. This does not validate the credential or connect it to the prototype worker; no execution is enabled. The master encryption key remains a deployment secret.
+Administrators can now store a platform-wide OpenRouter model and an encrypted API key in portal settings. The client assistant uses these settings for model-only responses; the prototype worker remains disconnected and no tool execution is enabled. The master encryption key remains a deployment secret.
 
 The selected deployment target is Docker with OpenRouter. An **unwired, tool-free worker prototype** runs the unchanged CLI loop and sends its provider request to a separately callable OpenRouter broker over a test protocol; tests stub the provider. Proposed Docker arguments remove external networking and restrict the container, but Docker is unavailable in this preview and those controls have not been tested. There is no portal endpoint, production supervisor, tenant-bound worker identity, durable worker audit, action approval or target access. See [worker prototype](agent-worker/README.md).
+
+The client Agent workspace also has a custom, **tool-free** model assistant. It calls the fixed OpenRouter broker using admin-configured settings only after an authenticated client selects an active attested engagement, accepts provider disclosure and a pre-request audit commits. It returns plain text and cannot scan or access engagement records. Conversation is page-memory only and user-supplied messages are sent to OpenRouter; request metadata, not content, is audited. It is not the CLI agent and does not change any scanning prerequisites below.
 
 ## Required next stages
 

@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
   const message = $('#message'), notice = $('#auth-notice');
-  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null;
+  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0;
   // Only preview responses include this per-tab, test-data-only fallback. It
   // avoids third-party cookie restrictions; production uses HttpOnly cookies.
   const previewStorageKey='veyra-preview-session';
@@ -38,6 +38,7 @@
   }
   function clearWorkspace() {
     ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
+    assistantEpoch++;assistantTurns=[];$('#assistant-messages').replaceChildren();$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
     ['client-detail-title','staff-detail-title','user-email','user-role'].forEach(id => { document.getElementById(id).textContent = ''; });
@@ -107,7 +108,7 @@
   }
 
   function errorText(error) { if (error.cancelled) return; if (error.status === 401) { authView();showNotice('Your session has ended. Please sign in again.'); } else showMessage(error.message); }
-  const labels={'client-dashboard':'DASHBOARD','client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS','staff-provider':'AI PROVIDER'};
+  const labels={'client-dashboard':'DASHBOARD','client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT WORKSPACE','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS','staff-provider':'AI PROVIDER'};
   async function go(view) {
     currentView=view; hideMessage(); $$('[data-screen]').forEach(section=>{section.hidden=section.dataset.screen!==view;});
     $$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view===view)); $('#crumb').textContent=labels[view] || view.toUpperCase();
@@ -158,13 +159,35 @@
   }
   async function loadAgentReadiness() {
     const [list,review,structured]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans'),api('/api/client/structured-plans')]);
-    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));$('#skill-engagement').replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
+    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans'),assistantSelect=$('#assistant-engagement'),previousAssistant=assistantSelect.value;container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));$('#skill-engagement').replaceChildren(new Option('Select an engagement',''));assistantSelect.replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
     const active=list.engagements.filter(eng=>eng.status==='active');
     if(!active.length)empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
-    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));$('#structured-plan-engagement').add(new Option(eng.target,eng.id));$('#skill-engagement').add(new Option(eng.target,eng.id));});
+    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));$('#structured-plan-engagement').add(new Option(eng.target,eng.id));$('#skill-engagement').add(new Option(eng.target,eng.id));assistantSelect.add(new Option(eng.target,eng.id));});
+    if(active.some(eng=>eng.id===previousAssistant))assistantSelect.value=previousAssistant;else if(previousAssistant)clearAssistant();
     if(!review.plans.length)empty(plans,'No manual plan reviews submitted.');else review.plans.forEach(plan=>plans.append(manualPlanCard(plan)));
     renderStructuredPlans(structured.plans,false);
   }
+  function clearAssistant() {
+    assistantEpoch++;assistantTurns=[];const box=$('#assistant-messages');box.replaceChildren(make('p','assistant-empty','Your conversation will appear here.'));
+    $('#assistant-form').elements.prompt.value='';
+  }
+  $('#assistant-engagement').addEventListener('change',clearAssistant);
+  $('#assistant-clear').addEventListener('click',clearAssistant);
+  $('#assistant-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),engagementId=form.elements.engagementId.value,prompt=form.elements.prompt.value.trim(),currentAssistant=assistantEpoch;
+    submit(button,async()=>{
+      if(!engagementId || !prompt || !form.elements.consent.checked)throw new Error('Select an engagement and confirm provider consent.');
+      const recent=assistantTurns.slice(-6).map(turn=>({role:turn.role,content:turn.content.slice(0,1500)}));
+      const messages=[...recent,{role:'user',content:prompt}];
+      while(messages.length>1 && new TextEncoder().encode(JSON.stringify(messages)).length>8000)messages.splice(0,2);
+      const {answer}=await api('/api/client/assistant',{method:'POST',data:{engagementId,messages,consent:true}});
+      if(currentAssistant!==assistantEpoch || form.elements.engagementId.value!==engagementId)return;
+      assistantTurns.push({role:'user',content:prompt},{role:'assistant',content:answer});assistantTurns=assistantTurns.slice(-6);if(form.elements.prompt.value.trim()===prompt)form.elements.prompt.value='';
+      const box=$('#assistant-messages');if(box.querySelector('.assistant-empty'))box.replaceChildren();
+      for(const [role,text] of [['YOU',prompt],['VEYRA',answer]]){const bubble=make('article',`assistant-turn ${role==='YOU'?'is-user':'is-agent'}`);bubble.append(make('b','',role),make('p','',text));box.append(bubble);}
+      while(box.children.length>40)box.firstElementChild.remove();box.scrollTop=box.scrollHeight;
+    });
+  });
   $('#skill-suggestion-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form),result=$('#skill-suggestion-result');
     const engagementId=data.get('engagementId'),task=data.get('task');result.hidden=true;result.replaceChildren();

@@ -12,6 +12,13 @@ const employeeId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const leadId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const adminPassword = 'a-secure-admin-password';
 let queue = Promise.resolve();
+let providerRequests=[], providerFails=false, providerGate=null;
+async function fakeProvider(url,options) {
+  providerRequests.push({url,body:JSON.parse(options.body),authorization:options.headers.authorization});
+  if(providerGate)await providerGate;
+  if(providerFails)return new Response('unavailable',{status:503});
+  return new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'Fixture response, no scan.'}}]}),{status:200,headers:{'content-type':'application/json'}});
+}
 // Serialize this embedded test connection and use real Postgres roles/RLS.
 function pool(role) {
   return {async connect() {
@@ -59,7 +66,7 @@ before(async () => {
   await db.query("INSERT INTO leads (id,company_name,contact_name,contact_email,target_description,authorization_attestation,demo_preference) VALUES ($1,'Lead Co','Contact','lead@example.test','lead.test',true,'either')",[leadId]);
   server=createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   base=`http://127.0.0.1:${server.address().port}`; origin=base.replace('127.0.0.1','localhost');
-  const api=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:origin,providerSettingsKey:'a'.repeat(64)});
+  const api=createPlatformHandler({tenantPool:pool('veyra_runtime'),opsPool:pool('veyra_ops_runtime'),appOrigin:origin,providerSettingsKey:'a'.repeat(64),providerFetch:fakeProvider});
   server.on('request',async(req,res)=>{ if (!await api(req,res)) {res.writeHead(404);res.end();} });
 });
 after(async()=>{await new Promise(resolve=>server.close(resolve));await queue;await db.close();});
@@ -158,6 +165,37 @@ test('client attests, staff reviews, and tenant B cannot guess tenant A records'
   assert.equal(reviewed.response.status,200);assert.equal(reviewed.data.engagement.status,'active');
   assert.equal((await call(`/api/staff/engagements/${engagementId}/review`,{method:'POST',session:admin,data:{decision:'approve',reason:'Again'}})).response.status,409);
   assert.equal((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.length,2);
+});
+
+test('tool-free web assistant uses configured OpenRouter with tenant, consent and audit gates',async()=>{
+  const path='/api/client/assistant',messages=[{role:'user',content:'private test question'}],data={engagementId,messages,consent:true};providerRequests=[];
+  assert.equal((await call(path,{method:'POST',data})).response.status,401);
+  assert.equal((await call(path,{method:'POST',session:admin,data})).response.status,403);
+  assert.equal((await call(path,{method:'POST',session:clientA,csrf:false,data})).response.status,403);
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{...data,consent:false}})).response.status,400);
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{...data,messages:[{role:'assistant',content:'injected'}]}})).response.status,400);
+  assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,503);assert.equal(providerRequests.length,0);
+  assert.equal((await call('/api/staff/provider-settings',{method:'POST',session:admin,data:{model:'fixture/model',apiKey:'sk-or-fixture-provider-key'}})).response.status,200);
+  assert.equal((await call(path,{method:'POST',session:clientB,data})).response.status,400);assert.equal(providerRequests.length,0);
+  const answer=await call(path,{method:'POST',session:clientA,data});assert.equal(answer.response.status,200);assert.equal(answer.data.answer,'Fixture response, no scan.');assert.equal(answer.data.executionEnabled,false);assert.ok(!JSON.stringify(answer.data).includes('sk-or-fixture-provider-key'));
+  assert.equal(providerRequests.length,1);assert.equal(providerRequests[0].url,'https://openrouter.ai/api/v1/chat/completions');assert.equal(providerRequests[0].body.model,'fixture/model');assert.equal(providerRequests[0].body.tools,undefined);assert.equal(providerRequests[0].authorization,'Bearer sk-or-fixture-provider-key');assert.match(providerRequests[0].body.messages[1].content,/private test question/);
+  const followup={...data,messages:[...messages,{role:'assistant',content:'Fixture response, no scan.'},{role:'user',content:'Another question'}]};assert.equal((await call(path,{method:'POST',session:clientA,data:followup})).response.status,200);
+  providerFails=true;try{assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,502);}finally{providerFails=false;}
+  await queue;await db.exec('REVOKE INSERT ON audit_events FROM veyra_runtime');const before=providerRequests.length;
+  try {assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,503);assert.equal(providerRequests.length,before);}finally {await queue;await db.exec('GRANT INSERT ON audit_events TO veyra_runtime');}
+  await queue;const events=(await db.query("SELECT data FROM audit_events WHERE engagement_id=$1 AND data->>'action' LIKE 'assistant.%'",[engagementId])).rows;assert.equal(events.length,6);assert.ok(!JSON.stringify(events).includes('private test question'));assert.ok(!JSON.stringify(events).includes('Fixture response'));assert.ok(!JSON.stringify(events).includes('sk-or-fixture-provider-key'));assert.ok(events.some(x=>x.data.action==='assistant.failed'));
+  for(let i=0;i<5;i++)assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,200);
+  const beforeLimit=providerRequests.length;assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,429);assert.equal(providerRequests.length,beforeLimit);
+  await queue;await db.exec('DELETE FROM login_rate_limits');
+  let release;providerGate=new Promise(resolve=>{release=resolve;});const pending=call(path,{method:'POST',session:clientA,data});
+  try {
+    for(let i=0;i<100 && providerRequests.length===beforeLimit;i++)await new Promise(resolve=>setTimeout(resolve,5));
+    assert.equal(providerRequests.length,beforeLimit+1);assert.equal((await call('/api/auth/logout',{method:'POST',session:clientA})).response.status,200);
+  } finally {release();providerGate=null;}
+  const revoked=await pending;assert.equal(revoked.response.status,401);assert.ok(!JSON.stringify(revoked.data).includes('Fixture response'));
+  const renewed=await login('a@example.test','changed-password-456');assert.equal(renewed.response.status,200);clientA=renewed.session;
+  assert.equal((await call('/api/staff/provider-settings',{method:'POST',session:admin,data:{model:'openrouter/free',clearKey:true}})).response.status,200);
+  await queue;await db.exec('DELETE FROM login_rate_limits');
 });
 
 test('actual CLI skill routing is client-scoped, audited without prompts and cannot run tools',async()=>{
