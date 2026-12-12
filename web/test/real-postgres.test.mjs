@@ -56,7 +56,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     assert.equal((await call('/api/client/manual-plans',{session:a})).data.plans.length,1);
     const structured=await call('/api/client/structured-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Review resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]}});assert.equal(structured.status,201);
     assert.equal((await call('/api/client/structured-plans',{session:b})).data.plans.length,0);
-    assert.equal((await call('/api/client/dashboard',{session:a})).data.stats.pending_structured,1);
+    const dashboard=(await call('/api/client/dashboard',{session:a})).data.stats;assert.equal(dashboard.pending_structured,1);assert.equal(dashboard.engagement_statuses.active,1);assert.equal(dashboard.structured_statuses.pending,1);assert.deepEqual((await call('/api/client/dashboard',{session:b})).data.stats.engagement_statuses,{});
     const sid=structured.data.plan.id;
     const structuredReviews=await Promise.all(['approved','denied'].map(decision=>call(`/api/staff/structured-plans/${sid}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));
     assert.deepEqual(structuredReviews.map(r=>r.status).sort(),[200,409]);

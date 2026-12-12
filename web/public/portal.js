@@ -40,7 +40,8 @@
     ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
-    ['client-detail-title','staff-detail-title','user-email','user-role','metric-reviews','metric-leads','metric-tenants','metric-active','metric-plans','metric-findings','client-metric-active','client-metric-scopes','client-metric-findings','client-metric-plans'].forEach(id => { document.getElementById(id).textContent = ''; });
+    ['client-detail-title','staff-detail-title','user-email','user-role'].forEach(id => { document.getElementById(id).textContent = ''; });
+    $$('[data-analytics]').forEach(root=>{ root.querySelectorAll('[data-chart]').forEach(node=>node.replaceChildren()); root.querySelectorAll('[data-stat]').forEach(node=>{node.textContent='—';}); const updated=root.querySelector('[data-updated]'); if(updated)updated.textContent='Not loaded yet'; });
     $$('form',workspace).forEach(form => form.reset());
     $('#seat-tenant').replaceChildren(new Option('Select an organization',''));
     $('#manual-plan-engagement').replaceChildren(new Option('Select an engagement',''));
@@ -57,7 +58,7 @@
     $('#workspace-kind').textContent=staff ? 'OPERATIONS' : 'CLIENT';
     $$('[data-access]').forEach(item => { item.hidden = item.dataset.access !== (staff ? 'staff' : 'client'); });
     $$('.admin-only').forEach(item => { item.hidden = user.role !== 'admin'; });
-    go(staff ? 'staff-overview' : 'client-overview');
+    go(staff ? 'staff-overview' : 'client-dashboard');
   }
   async function boot() {
     try { const {user:account}=await api('/api/auth/me'); if (account.mustChangePassword) { user=account; changeView(); } else workspaceView(account); }
@@ -105,7 +106,7 @@
   }
 
   function errorText(error) { if (error.cancelled) return; if (error.status === 401) { authView();showNotice('Your session has ended. Please sign in again.'); } else showMessage(error.message); }
-  const labels={'client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
+  const labels={'client-dashboard':'DASHBOARD','client-overview':'ENGAGEMENTS','client-create':'NEW ENGAGEMENT','client-agent':'AGENT READINESS','staff-overview':'OVERVIEW','staff-reviews':'ENGAGEMENT REVIEWS','staff-plans':'PLAN REVIEWS','staff-leads':'DEMO REQUESTS','staff-tenants':'CLIENT ACCOUNTS','staff-audit':'AUDIT TRAIL','staff-team':'STAFF ACCOUNTS'};
   async function go(view) {
     currentView=view; hideMessage(); $$('[data-screen]').forEach(section=>{section.hidden=section.dataset.screen!==view;});
     $$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view===view)); $('#crumb').textContent=labels[view] || view.toUpperCase();
@@ -115,9 +116,10 @@
   $$('[data-go]').forEach(button=>button.addEventListener('click',()=>go(button.dataset.go)));
   $$('.refresh').forEach(button=>button.addEventListener('click',()=>submit(button,()=>refresh(currentView))));
   async function refresh(view) {
+    if(view==='client-dashboard') return loadDashboard('client');
     if(view==='client-overview') return loadClient();
     if(view==='client-agent') return loadAgentReadiness();
-    if(view==='staff-overview') return loadOverview();
+    if(view==='staff-overview') return loadDashboard('staff');
     if(view==='staff-reviews') return loadReviews();
     if(view==='staff-plans') return loadManualPlans();
     if(view==='staff-leads') return loadLeads();
@@ -131,8 +133,7 @@
     submit(button,async()=>{await api('/api/client/engagements',{method:'POST',data:{target:data.get('target'),inScope:lines(data.get('inScope')),outOfScope:lines(data.get('outOfScope')),authorizedBy:data.get('authorizedBy'),authorizationRef:data.get('authorizationRef'),attestation:data.get('attestation')==='on'}});form.reset();await go('client-overview');showMessage('Engagement submitted for staff review.',true);});
   });
   async function loadClient() {
-    const [{engagements},{stats}]=await Promise.all([api('/api/client/engagements'),api('/api/client/dashboard')]), container=$('#client-engagements');container.replaceChildren();
-    $('#client-metric-active').textContent=stats.active_engagements;$('#client-metric-scopes').textContent=stats.pending_scopes;$('#client-metric-findings').textContent=stats.findings;$('#client-metric-plans').textContent=stats.pending_manual+stats.pending_structured;
+    const {engagements}=await api('/api/client/engagements'), container=$('#client-engagements');container.replaceChildren();
     if(!engagements.length) return empty(container,'No engagements yet. Submit a scope to get started.');
     engagements.forEach(eng=>container.append(row(eng.target,`CREATED ${formatDate(eng.createdAt)}  /  ${eng.id}`,eng.status,[btn('View details ↗',()=>clientDetail(eng.id))])));
   }
@@ -197,10 +198,51 @@
     } catch(error){errorText(error);}
   }
   $('#close-client-detail').addEventListener('click',()=>{$('#client-detail').hidden=true;});
-  async function loadOverview() {
-    const {stats}=await api('/api/staff/dashboard');
-    $('#metric-reviews').textContent=stats.pending_scopes;$('#metric-leads').textContent=stats.open_leads;$('#metric-tenants').textContent=stats.active_tenants;
-    $('#metric-active').textContent=stats.active_engagements;$('#metric-findings').textContent=stats.findings;$('#metric-plans').textContent=stats.pending_manual+stats.pending_structured;
+  // Snapshot charts show only server aggregates; neither the graphics nor zero
+  // states imply that any agent or scan has run.
+  const chartColors=['#2ba7de','#e0b65f','#8c9ab9','#cad6db','#8ca2ab'];
+  const svgNS='http://www.w3.org/2000/svg';
+  const amount=(obj,key)=>Number.isSafeInteger(obj?.[key]) && obj[key]>=0 ? obj[key] : 0;
+  function svgNode(tag,attrs={}) {const node=document.createElementNS(svgNS,tag);for(const [name,value] of Object.entries(attrs))node.setAttribute(name,String(value));return node;}
+  function bars(container,rows,palette=chartColors) {
+    container.replaceChildren();const total=rows.reduce((sum,row)=>sum+row.count,0);
+    if(!total)container.append(make('p','chart-empty','No records yet.'));
+    rows.forEach((item,index)=>{const row=make('div','bar-row'),head=make('div','bar-head');head.append(make('span','',item.label),make('strong','',item.count.toLocaleString()));
+      const track=make('div','bar-track'),svg=svgNode('svg',{viewBox:'0 0 100 4',preserveAspectRatio:'none','aria-hidden':'true'});
+      svg.append(svgNode('rect',{x:0,y:0,width:total?item.count/total*100:0,height:4,fill:palette[index%palette.length]}));track.append(svg);row.append(head,track);container.append(row);
+    });
+  }
+  function engagementsChart(root,stats) {
+    const statuses=stats.engagement_statuses, rows=[['active','Active'],['pending_review','Pending review'],['suspended','Suspended'],['closed','Closed']].map(([key,label])=>({label,count:amount(statuses,key)}));
+    const total=rows.reduce((n,r)=>n+r.count,0),container=$('[data-chart="donut"]',root),legend=$('[data-chart="engagements"]',root);container.replaceChildren();legend.replaceChildren();
+    const svg=svgNode('svg',{viewBox:'0 0 100 100','aria-hidden':'true'});svg.append(svgNode('circle',{cx:50,cy:50,r:40,fill:'none',stroke:'#edf3f4','stroke-width':10}));let offset=0;
+    rows.forEach((item,index)=>{if(total && item.count){const portion=item.count/total*100;svg.append(svgNode('circle',{cx:50,cy:50,r:40,fill:'none',stroke:chartColors[index],'stroke-width':10,pathLength:100,'stroke-dasharray':`${portion} ${100-portion}`,'stroke-dashoffset':-offset,transform:'rotate(-90 50 50)'}));offset+=portion;}
+      const row=make('div','legend-row'),dot=make('span',`chart-dot tone-${index}`);dot.setAttribute('aria-hidden','true');row.append(dot,make('span','',item.label),make('strong','',item.count.toLocaleString()));legend.append(row);
+    });
+    const center=make('div','donut-total');center.append(make('strong','',total.toLocaleString()),make('small','','ENGAGEMENTS'));container.append(svg,center);
+  }
+  let dashboardSequence=0;
+  async function loadDashboard(role) {
+    const sequence=++dashboardSequence,{stats}=await api(`/api/${role}/dashboard`);
+    if(sequence!==dashboardSequence)return;
+    const root=$(`[data-analytics="${role}"]`);
+    const required=['active_engagements','pending_scopes','findings','pending_manual','pending_structured',...(role==='staff'?['active_tenants','open_leads']:[])];
+    const breakdowns=['engagement_statuses','finding_severities','manual_statuses','structured_statuses',...(role==='staff'?['lead_statuses']:[])];
+    if(!stats || required.some(key=>!Number.isSafeInteger(stats[key])||stats[key]<0)||breakdowns.some(key=>!stats[key]||typeof stats[key]!=='object'||Array.isArray(stats[key]))) throw new Error('Dashboard data is unavailable. Please refresh.');
+    const values={...stats,pending_plans:stats.pending_manual+stats.pending_structured};
+    $$('[data-stat]',root).forEach(node=>{node.textContent=values[node.dataset.stat].toLocaleString();});
+    engagementsChart(root,stats);
+    const m=stats.manual_statuses, p=stats.structured_statuses;
+    bars($('[data-chart="reviews"]',root),[
+      {label:'Pending',count:amount(m,'pending')+amount(p,'pending')},
+      {label:'Endorsed / approved',count:amount(m,'endorsed')+amount(p,'approved')},
+      {label:'Changes / denied',count:amount(m,'changes_requested')+amount(p,'denied')},
+      {label:'Expired',count:amount(m,'expired')+amount(p,'expired')},
+      {label:'Revoked / stale',count:amount(p,'revoked')+amount(p,'stale')},
+    ]);
+    bars($('[data-chart="findings"]',root),['Critical','High','Medium','Low','None'].map(label=>({label,count:amount(stats.finding_severities,label)})),['#be6c64','#d48e62','#d8b466','#58a8c7','#cad6db']);
+    if(role==='staff')bars($('[data-chart="leads"]',root),[['new','New'],['scheduled','Scheduled'],['demo_provisioned','Demo provisioned'],['converted','Converted'],['rejected','Rejected']].map(([key,label])=>({label,count:amount(stats.lead_statuses,key)})));
+    $('[data-updated]',root).textContent=new Date().toLocaleString();
   }
   async function loadReviews() {
     const {engagements}=await api('/api/staff/engagements'), container=$('#staff-engagements');container.replaceChildren();

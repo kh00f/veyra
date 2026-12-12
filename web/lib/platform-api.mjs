@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createTenantRepository } from './tenant-repository.mjs';
 import { buildReport, ReportLimitError } from './report.mjs';
+import { dashboardBreakdowns } from './dashboard.mjs';
 import { hashPassword, verifyPassword, validPassword } from './passwords.mjs';
 import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
 
@@ -231,7 +232,8 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
             (SELECT count(*)::int FROM leads WHERE status IN ('new','scheduled')) AS open_leads,
             (SELECT count(*)::int FROM findings) AS findings,
             (SELECT count(*)::int FROM manual_plan_requests p LEFT JOIN manual_plan_decisions d ON d.request_id=p.id WHERE d.id IS NULL AND p.expires_at>now()) AS pending_manual,
-            (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins}) q WHERE status='pending') AS pending_structured`)).rows[0],{snapshot:true});
+            (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins}) q WHERE status='pending') AS pending_structured, ${dashboardBreakdowns(false)},
+            (SELECT COALESCE(jsonb_object_agg(status,n),'{}'::jsonb) FROM (SELECT status,count(*)::int AS n FROM leads GROUP BY status) x) AS lead_statuses`)).rows[0],{snapshot:true});
           reply(res,200,{stats});return true;
         }
         if (path === '/api/staff/structured-plans' && req.method === 'GET') {

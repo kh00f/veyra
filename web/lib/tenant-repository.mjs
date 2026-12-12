@@ -3,6 +3,7 @@
 // Every operation runs in a transaction with a transaction-local tenant context.
 import { randomUUID } from 'node:crypto';
 import { buildReport } from './report.mjs';
+import { dashboardBreakdowns } from './dashboard.mjs';
 import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,7 +93,7 @@ export function createTenantRepository(pool, principal) {
         (SELECT count(*)::int FROM engagements WHERE tenant_id=$1 AND status='pending_review') AS pending_scopes,
         (SELECT count(*)::int FROM findings WHERE tenant_id=$1) AS findings,
         (SELECT count(*)::int FROM manual_plan_requests p LEFT JOIN manual_plan_decisions d ON d.request_id=p.id WHERE p.tenant_id=$1 AND d.id IS NULL AND p.expires_at>now()) AS pending_manual,
-        (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins} WHERE p.tenant_id=$1) q WHERE status='pending') AS pending_structured`,[tenantId])).rows[0],{snapshot:true});
+        (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins} WHERE p.tenant_id=$1) q WHERE status='pending') AS pending_structured, ${dashboardBreakdowns(true)}`,[tenantId])).rows[0],{snapshot:true});
     },
     async listStructuredPlans() {
       return transaction(async client => (await client.query(`SELECT p.id,p.engagement_id,p.requested_by_user_id,p.intent,p.snapshot_version,p.action_snapshot,p.scope_snapshot,p.plan_digest,p.created_at,p.expires_at,${structuredStatus} AS status,d.reason,d.reviewer_user_id,d.created_at AS decided_at,r.reason AS revocation_reason,r.reviewer_user_id AS revoked_by,r.created_at AS revoked_at ${structuredJoins} WHERE p.tenant_id=$1 ORDER BY p.created_at DESC,p.id LIMIT 200`,[tenantId])).rows);

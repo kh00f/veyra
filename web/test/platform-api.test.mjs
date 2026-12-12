@@ -168,15 +168,17 @@ test('manual plans are tenant-isolated, immutable, reviewed once, and never exec
 test('dashboards are tenant isolated and structured decisions are immutable and revocable',async()=>{
   const payload={engagementId,intent:'Review the resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]};
   const before=(await call('/api/client/dashboard',{session:clientA})).data.stats;
-  assert.equal(before.active_engagements,1);assert.equal((await call('/api/staff/dashboard',{session:clientA})).response.status,403);
+  assert.equal(before.active_engagements,1);assert.equal(before.engagement_statuses.active,1);assert.deepEqual(before.finding_severities,{});assert.equal(before.manual_statuses.expired,1);
+  assert.equal((await call('/api/staff/dashboard',{session:clientA})).response.status,403);
   assert.equal((await call('/api/client/dashboard',{session:admin})).response.status,403);
   assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientA,csrf:false,data:payload})).response.status,403);
   assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientB,data:payload})).response.status,400);
   for(const input of [{url:'https://outside.test/',method:'GET'},{url:'https://example.test/',method:'POST'}]) assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientA,data:{...payload,actions:[{tool:'http_request',input}]}})).response.status,400);
   const submitted=await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload});assert.equal(submitted.response.status,201);const id=submitted.data.plan.id;
   assert.equal((await call('/api/client/structured-plans',{session:clientB})).data.plans.length,0);
-  assert.equal((await call('/api/client/dashboard',{session:clientA})).data.stats.pending_structured,before.pending_structured+1);
-  assert.equal((await call('/api/client/dashboard',{session:clientB})).data.stats.pending_structured,0);
+  const dashboardA=(await call('/api/client/dashboard',{session:clientA})).data.stats;assert.equal(dashboardA.pending_structured,before.pending_structured+1);assert.equal(dashboardA.structured_statuses.pending,1);
+  const dashboardStaff=(await call('/api/staff/dashboard',{session:admin})).data.stats;assert.equal(dashboardStaff.engagement_statuses.active,1);assert.equal(dashboardStaff.structured_statuses.pending,1);assert.equal(dashboardStaff.lead_statuses.new,1);
+  const dashboardB=(await call('/api/client/dashboard',{session:clientB})).data.stats;assert.equal(dashboardB.pending_structured,0);assert.deepEqual(dashboardB.engagement_statuses,{});assert.deepEqual(dashboardB.structured_statuses,{});
   assert.equal((await call(`/api/staff/structured-plans/${id}/decision`,{method:'POST',session:clientA,data:{decision:'approved',reason:'x'}})).response.status,403);
   const decisions=await Promise.all(['approved','denied'].map(decision=>call(`/api/staff/structured-plans/${id}/decision`,{method:'POST',session:admin,data:{decision,reason:'Reviewed'}})));
   assert.deepEqual(decisions.map(x=>x.response.status).sort(),[200,409]);
@@ -317,6 +319,9 @@ test('reports are tenant isolated, evidence-bearing, audited, and require CSRF',
   await db.query(`INSERT INTO findings (id,tenant_id,engagement_id,sequence_number,title,severity,asset,description,evidence,confidence)
     SELECT md5('reporttest'||n)::uuid,$1,$2,n,'Finding','Low','asset','description',ARRAY['proof'],'low' FROM generate_series(2,1001) n`,[tenantA,engagementId]);
   assert.equal((await call(`/api/client/engagements/${engagementId}/report`,{method:'POST',session:liveClient})).response.status,409);
+  const counts=(await call('/api/client/dashboard',{session:liveClient})).data.stats;assert.equal(counts.findings,1001);assert.equal(counts.finding_severities.Low,1000);assert.equal(counts.finding_severities.High,1);
+  assert.deepEqual((await call('/api/client/dashboard',{session:clientB})).data.stats.finding_severities,{});
+  assert.equal((await call('/api/staff/dashboard',{session:admin})).data.stats.finding_severities.Low,1000);
 });
 
 test('expired sessions and unsafe operations roles fail closed',async()=>{
