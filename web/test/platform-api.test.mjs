@@ -51,7 +51,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -162,6 +162,45 @@ test('manual plans are tenant-isolated, immutable, reviewed once, and never exec
   try {
     assert.equal((await call(`/api/staff/manual-plans/${drift.id}/decision`,{method:'POST',session:admin,data:{decision:'endorsed',reason:'Scope changed'}})).response.status,409);
   } finally { await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['example.test'] WHERE id=$1",[engagementId]); }
+  assert.equal((await fetch(base+'/api/sessions',{method:'POST'})).status,404);
+});
+
+test('dashboards are tenant isolated and structured decisions are immutable and revocable',async()=>{
+  const payload={engagementId,intent:'Review the resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]};
+  const before=(await call('/api/client/dashboard',{session:clientA})).data.stats;
+  assert.equal(before.active_engagements,1);assert.equal((await call('/api/staff/dashboard',{session:clientA})).response.status,403);
+  assert.equal((await call('/api/client/dashboard',{session:admin})).response.status,403);
+  assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientA,csrf:false,data:payload})).response.status,403);
+  assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientB,data:payload})).response.status,400);
+  for(const input of [{url:'https://outside.test/',method:'GET'},{url:'https://example.test/',method:'POST'}]) assert.equal((await call('/api/client/structured-plans',{method:'POST',session:clientA,data:{...payload,actions:[{tool:'http_request',input}]}})).response.status,400);
+  const submitted=await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload});assert.equal(submitted.response.status,201);const id=submitted.data.plan.id;
+  assert.equal((await call('/api/client/structured-plans',{session:clientB})).data.plans.length,0);
+  assert.equal((await call('/api/client/dashboard',{session:clientA})).data.stats.pending_structured,before.pending_structured+1);
+  assert.equal((await call('/api/client/dashboard',{session:clientB})).data.stats.pending_structured,0);
+  assert.equal((await call(`/api/staff/structured-plans/${id}/decision`,{method:'POST',session:clientA,data:{decision:'approved',reason:'x'}})).response.status,403);
+  const decisions=await Promise.all(['approved','denied'].map(decision=>call(`/api/staff/structured-plans/${id}/decision`,{method:'POST',session:admin,data:{decision,reason:'Reviewed'}})));
+  assert.deepEqual(decisions.map(x=>x.response.status).sort(),[200,409]);
+  const current=(await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===id);assert.ok(['approved','denied'].includes(current.status));
+  if(current.status==='approved') {
+    assert.equal((await call(`/api/staff/structured-plans/${id}/revoke`,{method:'POST',session:admin,data:{reason:'Withdrawn'}})).response.status,200);
+    assert.equal((await call(`/api/staff/structured-plans/${id}/revoke`,{method:'POST',session:admin,data:{reason:'Again'}})).response.status,409);
+    assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===id).status,'revoked');
+  }
+  await queue;await assert.rejects(db.query("UPDATE structured_plan_requests SET intent='changed' WHERE id=$1",[id]),/append-only/);
+  assert.ok((await call(`/api/client/engagements/${engagementId}/audit`,{session:clientA})).data.events.some(e=>e.data?.action==='structured_plan.reviewed'));
+  const next=(await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  assert.equal((await call(`/api/staff/structured-plans/${next.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Approved for preparation'}})).response.status,200);
+  assert.equal((await call(`/api/staff/structured-plans/${next.id}/revoke`,{method:'POST',session:admin,data:{reason:'Withdrawn'}})).response.status,200);
+  const expired='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeed';await queue;
+  await db.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest,expires_at)
+    SELECT $1,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest,now()-interval '1 hour' FROM structured_plan_requests WHERE id=$2`,[expired,id]);
+  assert.equal((await call(`/api/staff/structured-plans/${expired}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Late'}})).response.status,409);
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===expired).status,'expired');
+  const drift=(await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['changed.test'] WHERE id=$1",[engagementId]);
+  try {assert.equal((await call(`/api/staff/structured-plans/${drift.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Old scope'}})).response.status,409);
+    assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===drift.id).status,'stale');
+  } finally {await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['example.test'] WHERE id=$1",[engagementId]);}
   assert.equal((await fetch(base+'/api/sessions',{method:'POST'})).status,404);
 });
 

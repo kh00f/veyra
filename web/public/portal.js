@@ -37,13 +37,14 @@
     return result;
   }
   function clearWorkspace() {
-    ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans'].forEach(id => document.getElementById(id).replaceChildren());
+    ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
-    ['client-detail-title','staff-detail-title','user-email','user-role','metric-reviews','metric-leads','metric-tenants'].forEach(id => { document.getElementById(id).textContent = ''; });
+    ['client-detail-title','staff-detail-title','user-email','user-role','metric-reviews','metric-leads','metric-tenants','metric-active','metric-plans','metric-findings','client-metric-active','client-metric-scopes','client-metric-findings','client-metric-plans'].forEach(id => { document.getElementById(id).textContent = ''; });
     $$('form',workspace).forEach(form => form.reset());
     $('#seat-tenant').replaceChildren(new Option('Select an organization',''));
     $('#manual-plan-engagement').replaceChildren(new Option('Select an engagement',''));
+    $('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));
     const changeError=$('#change-error'); if (changeError) changeError.remove();
     $('#change-form').reset(); $('#login-form').reset(); hideMessage();
   }
@@ -130,7 +131,8 @@
     submit(button,async()=>{await api('/api/client/engagements',{method:'POST',data:{target:data.get('target'),inScope:lines(data.get('inScope')),outOfScope:lines(data.get('outOfScope')),authorizedBy:data.get('authorizedBy'),authorizationRef:data.get('authorizationRef'),attestation:data.get('attestation')==='on'}});form.reset();await go('client-overview');showMessage('Engagement submitted for staff review.',true);});
   });
   async function loadClient() {
-    const {engagements}=await api('/api/client/engagements'), container=$('#client-engagements');container.replaceChildren();
+    const [{engagements},{stats}]=await Promise.all([api('/api/client/engagements'),api('/api/client/dashboard')]), container=$('#client-engagements');container.replaceChildren();
+    $('#client-metric-active').textContent=stats.active_engagements;$('#client-metric-scopes').textContent=stats.pending_scopes;$('#client-metric-findings').textContent=stats.findings;$('#client-metric-plans').textContent=stats.pending_manual+stats.pending_structured;
     if(!engagements.length) return empty(container,'No engagements yet. Submit a scope to get started.');
     engagements.forEach(eng=>container.append(row(eng.target,`CREATED ${formatDate(eng.createdAt)}  /  ${eng.id}`,eng.status,[btn('View details ↗',()=>clientDetail(eng.id))])));
   }
@@ -152,18 +154,34 @@
     return card;
   }
   async function loadAgentReadiness() {
-    const [list,review]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans')]);
-    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
+    const [list,review,structured]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans'),api('/api/client/structured-plans')]);
+    const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans');container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
     const active=list.engagements.filter(eng=>eng.status==='active');
     if(!active.length)empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
-    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));});
+    active.forEach(eng=>{container.append(row(eng.target,`APPROVED SCOPE  /  ${eng.id}`,eng.status,[btn('View engagement ↗',async()=>{await go('client-overview');await clientDetail(eng.id);})]));select.add(new Option(eng.target,eng.id));$('#structured-plan-engagement').add(new Option(eng.target,eng.id));});
     if(!review.plans.length)empty(plans,'No manual plan reviews submitted.');else review.plans.forEach(plan=>plans.append(manualPlanCard(plan)));
+    renderStructuredPlans(structured.plans,false);
   }
   $('#manual-plan-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
     submit(button,async()=>{await api('/api/client/manual-plans',{method:'POST',data:{engagementId:data.get('engagementId'),intent:data.get('intent'),actions:data.get('actions')}});form.reset();await loadAgentReadiness();showMessage('Plan submitted for manual review. No agent activity was started.',true);});
   });
-  async function loadManualPlans(){const {plans}=await api('/api/staff/manual-plans'),container=$('#staff-plans');container.replaceChildren();if(!plans.length)return empty(container,'No manual plan reviews submitted.');plans.forEach(plan=>container.append(manualPlanCard(plan,true)));}
+  async function loadManualPlans(){const [manual,structured]=await Promise.all([api('/api/staff/manual-plans'),api('/api/staff/structured-plans')]),container=$('#staff-plans');container.replaceChildren();if(!manual.plans.length)empty(container,'No manual plan reviews submitted.');else manual.plans.forEach(plan=>container.append(manualPlanCard(plan,true)));renderStructuredPlans(structured.plans,true);}
+  function renderStructuredPlans(plans,staff) {
+    const container=$(staff?'#staff-structured-plans':'#client-structured-plans');container.replaceChildren();if(!plans.length)return empty(container,'No structured plan records.');
+    plans.forEach(plan=>{const card=make('article','review-card'),top=make('div','review-card-top'),title=make('div'),scope=plan.scope_snapshot||{};
+      title.append(make('span','tenant-name',staff?plan.tenant_name:'STRUCTURED PREPARATION'),make('h2','',plan.intent));top.append(title,badge(plan.status));card.append(top);
+      const info=make('div','review-meta');info.append(meta('TARGET',scope.target),meta('IN SCOPE',(scope.inScope||[]).join(', ')),meta('OUT OF SCOPE',(scope.outOfScope||[]).join(', ')||'None'),meta('AUTHORIZED BY',scope.authorizedBy),meta('REFERENCE',scope.authorizationRef),meta('EXPIRES',formatDate(plan.expires_at)),meta('REQUESTER',plan.requested_by_user_id),meta('SNAPSHOT VERSION',plan.snapshot_version),meta('PLAN DIGEST',plan.plan_digest));card.append(info);
+      card.append(detailBlock('Exact proposed action',JSON.stringify(plan.action_snapshot,null,2)));
+      if(plan.reason)card.append(detailBlock('Decision feedback',`${plan.reason}\nReviewer: ${plan.reviewer_user_id} · ${formatDate(plan.decided_at)}`));
+      if(plan.revocation_reason)card.append(detailBlock('Revocation',`${plan.revocation_reason}\nReviewer: ${plan.revoked_by} · ${formatDate(plan.revoked_at)}`));
+      if(staff && ['pending','approved'].includes(plan.status)){const actions=make('div','review-actions'),label=make('label','','REASON'),input=make('input');input.placeholder='Document your decision';input.maxLength=2000;label.append(input);actions.append(label);
+        const choices=plan.status==='pending'?[['decision','approved','Approve preparation'],['decision','denied','Deny']]:[['revoke','revoked','Revoke decision']];
+        choices.forEach(([operation,decision,caption])=>{const button=btn(caption,()=>submit(button,async()=>{if(!input.value.trim())throw new Error('A reason is required.');await api(`/api/staff/structured-plans/${plan.id}/${operation}`,{method:'POST',data:{decision,reason:input.value}});await loadManualPlans();showMessage('Decision recorded. No execution is authorized or started.',true);}),'outline');actions.append(button);});card.append(actions);
+      }container.append(card);
+    });
+  }
+  $('#structured-plan-form').addEventListener('submit',event=>{event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);submit(button,async()=>{await api('/api/client/structured-plans',{method:'POST',data:{engagementId:data.get('engagementId'),intent:data.get('intent'),actions:[{tool:'http_request',input:{url:data.get('url'),method:data.get('method')}}]}});form.reset();await loadAgentReadiness();showMessage('Structured plan submitted. No tool activity was started.',true);});});
   async function clientDetail(id) {
     try {
       const [detail,findings,audit]=await Promise.all([api(`/api/client/engagements/${id}`),api(`/api/client/engagements/${id}/findings`),api(`/api/client/engagements/${id}/audit`)]);
@@ -180,10 +198,9 @@
   }
   $('#close-client-detail').addEventListener('click',()=>{$('#client-detail').hidden=true;});
   async function loadOverview() {
-    const [eng,leads,tenants]=await Promise.all([api('/api/staff/engagements'),api('/api/staff/leads'),api('/api/staff/tenants')]);
-    $('#metric-reviews').textContent=eng.engagements.filter(item=>item.status==='pending_review').length;
-    $('#metric-leads').textContent=leads.leads.filter(item=>item.status==='new').length;
-    $('#metric-tenants').textContent=tenants.tenants.length;
+    const {stats}=await api('/api/staff/dashboard');
+    $('#metric-reviews').textContent=stats.pending_scopes;$('#metric-leads').textContent=stats.open_leads;$('#metric-tenants').textContent=stats.active_tenants;
+    $('#metric-active').textContent=stats.active_engagements;$('#metric-findings').textContent=stats.findings;$('#metric-plans').textContent=stats.pending_manual+stats.pending_structured;
   }
   async function loadReviews() {
     const {engagements}=await api('/api/staff/engagements'), container=$('#staff-engagements');container.replaceChildren();

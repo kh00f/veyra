@@ -24,7 +24,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
     await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
     await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
-    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
     function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
     tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
     const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
@@ -54,6 +54,15 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const reviews=await Promise.all(['endorsed','changes_requested'].map(decision=>call(`/api/staff/manual-plans/${plan.data.plan.id}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));
     assert.deepEqual(reviews.map(r=>r.status).sort(),[200,409]);
     assert.equal((await call('/api/client/manual-plans',{session:a})).data.plans.length,1);
+    const structured=await call('/api/client/structured-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Review resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]}});assert.equal(structured.status,201);
+    assert.equal((await call('/api/client/structured-plans',{session:b})).data.plans.length,0);
+    assert.equal((await call('/api/client/dashboard',{session:a})).data.stats.pending_structured,1);
+    const sid=structured.data.plan.id;
+    const structuredReviews=await Promise.all(['approved','denied'].map(decision=>call(`/api/staff/structured-plans/${sid}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));
+    assert.deepEqual(structuredReviews.map(r=>r.status).sort(),[200,409]);
+    const state=(await call('/api/client/structured-plans',{session:a})).data.plans.find(p=>p.id===sid).status;
+    if(state==='approved') {assert.equal((await call(`/api/staff/structured-plans/${sid}/revoke`,{method:'POST',session:staff,data:{reason:'Revoked'}})).status,200);assert.equal((await call('/api/client/structured-plans',{session:a})).data.plans.find(p=>p.id===sid).status,'revoked');}
+    assert.equal((await call('/api/staff/dashboard',{session:staff})).status,200);
     assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:a})).status,200);
     assert.equal((await call(`/api/client/engagements/${eid}/report`,{method:'POST',session:b})).status,404);
     const employee=await call('/api/staff/employees',{method:'POST',session:staff,data:{email:'employee@example.test',initialPassword:'temporary-password-123'}});assert.equal(employee.status,201);

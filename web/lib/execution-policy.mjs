@@ -1,6 +1,7 @@
 // Experimental, offline plan-review policy. This module does not dispatch tools,
-// contact a target, persist approvals, or authorize execution. Nothing in the
-// web server imports it. A deployment must NOT treat a successful review as an
+// contact a target, persist approvals, or authorize execution. The web server
+// uses it only to form non-executable review snapshots. A deployment must NOT
+// treat a successful review as an
 // execution capability: DNS, redirects, subprocesses, egress, approval races,
 // tenant isolation, and tool-layer enforcement still require a real boundary.
 import { createHash } from 'node:crypto';
@@ -76,7 +77,7 @@ function normalizeAction(action, profiles, scope) {
  * Construct a deterministic, bounded plan for human review only. `profiles`
  * must be a trusted server-owned adapter allowlist, never supplied by an API
  * client or model. It describes exact typed parameters and the target field.
- * There are currently NO production profiles or executing adapters.
+ * The web uses a fixed candidate profile for review only; there are no executing adapters.
  */
 export function prepareReviewPlan({ tenantId, engagement, sessionId, intent, actions, profiles = Object.create(null) } = {}) {
   if (!UUID.test(tenantId || '') || !UUID.test(sessionId || '') || !isRecord(engagement) || !UUID.test(engagement.id || '') || engagement.tenantId !== tenantId || engagement.status !== 'active' || engagement.attestation !== true) return refuse('Active, attested tenant engagement required.');

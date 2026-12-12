@@ -44,6 +44,7 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/005_operations_grants.sq
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/006_engagement_attestation.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/007_staff_management.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/008_manual_plan_reviews.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/009_structured_plan_reviews.sql
 ```
 
 Existing engagements created before migration 006 are marked unattested; staff cannot approve them. Reject them and have the client submit a new request with attestation. The database roles must exist before their respective grants run.
@@ -74,6 +75,14 @@ Clients can submit a free-text proposal for an active attested engagement; staff
 
 **This is discussion only, not execution approval.** Proposed actions and targets are client supplied and are not automatically validated against scope; an endorsement does not authorize or start an agent, session, scan or tool. A separate, enforceable approval and execution boundary remains necessary. Application-level immutability does not protect against database owners or superusers.
 
+## Dashboards and structured decision preparation
+
+The client overview counts its own organization's active and pending engagements, findings and pending plan reviews. The staff overview counts active organizations and engagements, pending reviews, open demo requests and findings across tenants. Counts are database aggregates, not the capped lists; refresh them manually. They are not scan progress or proof of completed work, and no agent activity is currently available.
+
+In the Agent workspace, clients can submit an immutable versioned snapshot containing one proposed `http_request` GET or HEAD HTTPS URL, its exact inputs and current scope and authorization metadata. Staff can approve or deny the preparation record with a reason and revoke an approval. Pending and approved records expire seven days after submission; denials remain recorded. The current organization and engagement must be active and attested, the snapshot must still match and a server-owned policy must still generate the same digest for a decision. The portal marks records stale when current scope or account state differs; this is a live comparison and can revert if values are restored. Submission, decision and revocation generate audit events. Lists show up to 200 records and are not paginated. Do not include credentials or secrets in the URL or intent; data is stored as entered without secret redaction.
+
+**These decisions are preparation only and must never be used to authorize execution.** There is no agent-session binding, atomic action consumption, durable execution approval gate, network isolation or worker. The URL check does not resolve DNS or validate real network destinations. Expiry, suspension and revocation cannot cancel an in-flight request. Before any execution, design and independently verify those missing controls, secret handling and concurrency against actual infrastructure. Application immutability does not protect against owners or superusers.
+
 ## Security boundary and deployment limits
 
 `veyra_ops_runtime` bypasses row-level security and is a sensitive server boundary. The code checks its role properties and gates routes by session and role, but compromise of this connection can access cross-tenant records. Tenant RLS is defense in depth: tenant context is a PostgreSQL setting that the runtime role can set, **not authentication or protection against arbitrary SQL or a compromised server**. Server code must derive `{tenantId, userId}` exclusively from the authenticated principal. Normal runtime roles cannot alter immutable event/history rows; owners and superusers can. Restrict schema creation, database access, and secrets; audit privileged access.
@@ -96,7 +105,7 @@ The test reads the connection string from `VEYRA_TEST_DATABASE_URL`; do not put 
 
 ## Offline execution-safety research
 
-`lib/execution-policy.mjs` is an isolated, test-only plan-review prototype, not an execution gate. It accepts no production tools by default, has no API or worker integration, and never contacts a target. A matching plan digest does not constitute human approval. It deliberately rejects many target/scope forms and does not enforce DNS, redirects, egress, subprocess isolation, or tool execution. See [EXECUTION_ROADMAP.md](EXECUTION_ROADMAP.md) for the remaining safety and delivery steps. The client Agent workspace displays approved scopes as readiness information only; it cannot start sessions or submit prompts. Agent execution remains disabled.
+`lib/execution-policy.mjs` is a plan-review consistency prototype, not an execution gate. The structured preparation API uses a fixed candidate profile to create non-executable snapshots; there is no worker integration and it never contacts a target. A matching plan digest does not constitute human approval. It deliberately rejects many target/scope forms and does not enforce DNS, redirects, egress, subprocess isolation, or tool execution. See [EXECUTION_ROADMAP.md](EXECUTION_ROADMAP.md) for the remaining safety and delivery steps. The client Agent workspace displays approved scopes as readiness information only; it cannot start sessions or submit prompts. Agent execution remains disabled.
 
 ## Offline tool-boundary lab
 

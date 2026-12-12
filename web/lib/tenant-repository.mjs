@@ -3,6 +3,7 @@
 // Every operation runs in a transaction with a transaction-local tenant context.
 import { randomUUID } from 'node:crypto';
 import { buildReport } from './report.mjs';
+import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATES = { DISCOVERED: ['POTENTIAL'], POTENTIAL: ['VALIDATING','DISCOVERED'], VALIDATING: ['VALIDATED','POTENTIAL'], VALIDATED: ['REPORTED','VALIDATING'], REPORTED: [] };
@@ -41,9 +42,9 @@ export function createTenantRepository(pool, principal) {
         FROM pg_roles r LEFT JOIN pg_namespace n ON n.nspname = 'public'
         LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = ANY($1::text[]) AND c.relkind = 'r'
         WHERE r.rolname = current_user GROUP BY r.rolsuper, r.rolbypassrls`,
-        [['tenants','users','engagements','findings','finding_history','audit_events','agent_sessions','plan_approvals','manual_plan_requests','manual_plan_decisions']]);
+        [['tenants','users','engagements','findings','finding_history','audit_events','agent_sessions','plan_approvals','manual_plan_requests','manual_plan_decisions','structured_plan_requests','structured_plan_decisions','structured_plan_revocations']]);
       const role = safety.rows[0];
-      if (!role || role.rolsuper || role.rolbypassrls || role.elevated_member || role.owns_tables || role.table_count !== 10 || !role.rls_enforced) throw new Error('database role or row security is unsafe');
+      if (!role || role.rolsuper || role.rolbypassrls || role.elevated_member || role.owns_tables || role.table_count !== 13 || !role.rls_enforced) throw new Error('database role or row security is unsafe');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       const access = await client.query("SELECT u.id FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1 AND u.tenant_id = $2 AND u.role = 'client' AND u.status = 'active' AND t.status = 'active'", [userId, tenantId]);
       if (!access.rows.length) throw new Error('account unavailable');
@@ -83,6 +84,32 @@ export function createTenantRepository(pool, principal) {
     },
     async listEngagements() {
       return transaction(async client => (await client.query('SELECT * FROM engagements WHERE tenant_id = $1 ORDER BY created_at DESC, id LIMIT 500', [tenantId])).rows.map(engagement));
+    },
+    async dashboard() {
+      return transaction(async client => (await client.query(`SELECT
+        (SELECT count(*)::int FROM engagements WHERE tenant_id=$1) AS engagements,
+        (SELECT count(*)::int FROM engagements WHERE tenant_id=$1 AND status='active') AS active_engagements,
+        (SELECT count(*)::int FROM engagements WHERE tenant_id=$1 AND status='pending_review') AS pending_scopes,
+        (SELECT count(*)::int FROM findings WHERE tenant_id=$1) AS findings,
+        (SELECT count(*)::int FROM manual_plan_requests p LEFT JOIN manual_plan_decisions d ON d.request_id=p.id WHERE p.tenant_id=$1 AND d.id IS NULL AND p.expires_at>now()) AS pending_manual,
+        (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins} WHERE p.tenant_id=$1) q WHERE status='pending') AS pending_structured`,[tenantId])).rows[0],{snapshot:true});
+    },
+    async listStructuredPlans() {
+      return transaction(async client => (await client.query(`SELECT p.id,p.engagement_id,p.requested_by_user_id,p.intent,p.snapshot_version,p.action_snapshot,p.scope_snapshot,p.plan_digest,p.created_at,p.expires_at,${structuredStatus} AS status,d.reason,d.reviewer_user_id,d.created_at AS decided_at,r.reason AS revocation_reason,r.reviewer_user_id AS revoked_by,r.created_at AS revoked_at ${structuredJoins} WHERE p.tenant_id=$1 ORDER BY p.created_at DESC,p.id LIMIT 200`,[tenantId])).rows);
+    },
+    async createStructuredPlan(input) {
+      const eid=id(input?.engagementId,'engagement id'), intent=text(input?.intent,'intent',500), planId=randomUUID();
+      return transaction(async client => {
+        const e=(await client.query("SELECT * FROM engagements WHERE tenant_id=$1 AND id=$2 AND status='active' AND authorization_attestation=true FOR SHARE",[tenantId,eid])).rows[0];
+        if(!e) throw new Error('active engagement is required');
+        const eng=engagement(e), review=prepareStructuredPlan({tenantId,engagement:eng,planId,intent,actions:input?.actions});
+        if(!review.eligible) throw new Error(`invalid plan: ${review.reason}`);
+        const scope={target:e.target,inScope:e.in_scope,outOfScope:e.out_of_scope,authorizedBy:e.authorized_by,authorizationRef:e.authorization_ref,attestation:e.authorization_attestation};
+        const actions=review.plan.actions.map(a=>({tool:a.tool,input:a.input}));
+        const row=(await client.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[planId,tenantId,eid,userId,review.plan.intent,JSON.stringify(actions),JSON.stringify(scope),review.planDigest])).rows[0];
+        await appendAudit(client,eid,{kind:'engagement',data:{action:'structured_plan.submitted',id:planId,actor:userId}});
+        return {...row,status:'pending'};
+      });
     },
     async listManualPlans() {
       return transaction(async client => (await client.query(`SELECT p.id,p.engagement_id,p.intent,p.proposed_actions,p.scope_snapshot,p.created_at,p.expires_at,

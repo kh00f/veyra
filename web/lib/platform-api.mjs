@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { createTenantRepository } from './tenant-repository.mjs';
 import { buildReport, ReportLimitError } from './report.mjs';
 import { hashPassword, verifyPassword, validPassword } from './passwords.mjs';
+import { prepareStructuredPlan, structuredStatus, structuredJoins } from './structured-plans.mjs';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -186,6 +187,13 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
           let engagement; try { engagement = await repo.createEngagement(input); } catch (e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
           reply(res,201,{engagement}); return true;
         }
+        if (path === '/api/client/dashboard' && req.method === 'GET') { reply(res,200,{stats:await repo.dashboard()}); return true; }
+        if (path === '/api/client/structured-plans' && req.method === 'GET') { reply(res,200,{plans:await repo.listStructuredPlans()}); return true; }
+        if (path === '/api/client/structured-plans' && req.method === 'POST') {
+          const input=await body(req); let plan;
+          try { plan=await repo.createStructuredPlan(input); } catch(e) { if (/required|invalid/i.test(e.message)) fail(400,e.message); throw e; }
+          reply(res,201,{plan}); return true;
+        }
         if (path === '/api/client/manual-plans' && req.method === 'GET') { reply(res,200,{plans:await repo.listManualPlans()}); return true; }
         if (path === '/api/client/manual-plans' && req.method === 'POST') {
           const input=await body(req);let plan;
@@ -214,6 +222,53 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
         if (path === '/api/staff/engagements' && req.method === 'GET') {
           const rows = await ops.transaction(async db => (await db.query(`SELECT e.id,e.tenant_id,t.name AS tenant_name,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,e.status,e.created_at FROM engagements e JOIN tenants t ON t.id=e.tenant_id ORDER BY CASE WHEN e.status='pending_review' THEN 0 ELSE 1 END,e.created_at DESC LIMIT 500`)).rows);
           reply(res,200,{engagements:rows}); return true;
+        }
+        if (path === '/api/staff/dashboard' && req.method === 'GET') {
+          const stats=await ops.transaction(async db => (await db.query(`SELECT
+            (SELECT count(*)::int FROM tenants WHERE status='active') AS active_tenants,
+            (SELECT count(*)::int FROM engagements WHERE status='pending_review') AS pending_scopes,
+            (SELECT count(*)::int FROM engagements WHERE status='active') AS active_engagements,
+            (SELECT count(*)::int FROM leads WHERE status IN ('new','scheduled')) AS open_leads,
+            (SELECT count(*)::int FROM findings) AS findings,
+            (SELECT count(*)::int FROM manual_plan_requests p LEFT JOIN manual_plan_decisions d ON d.request_id=p.id WHERE d.id IS NULL AND p.expires_at>now()) AS pending_manual,
+            (SELECT count(*)::int FROM (SELECT ${structuredStatus} AS status ${structuredJoins}) q WHERE status='pending') AS pending_structured`)).rows[0],{snapshot:true});
+          reply(res,200,{stats});return true;
+        }
+        if (path === '/api/staff/structured-plans' && req.method === 'GET') {
+          const plans=await ops.transaction(async db => (await db.query(`SELECT p.id,p.tenant_id,t.name AS tenant_name,p.engagement_id,p.requested_by_user_id,p.intent,p.snapshot_version,p.action_snapshot,p.scope_snapshot,p.plan_digest,p.created_at,p.expires_at,${structuredStatus} AS status,d.reason,d.reviewer_user_id,d.created_at AS decided_at,r.reason AS revocation_reason,r.reviewer_user_id AS revoked_by,r.created_at AS revoked_at ${structuredJoins} ORDER BY p.created_at DESC,p.id LIMIT 200`)).rows);
+          reply(res,200,{plans});return true;
+        }
+        const structuredAction=path.match(/^\/api\/staff\/structured-plans\/([0-9a-f-]+)\/(decision|revoke)$/i);
+        if (structuredAction && req.method === 'POST') {
+          const planId=uuid(structuredAction[1]),operation=structuredAction[2].toLowerCase(),input=await body(req),reason=str(input.reason,'review reason',2000);
+          if(operation==='decision' && !['approved','denied'].includes(input.decision)) fail(400,'Invalid decision.');
+          const result=await ops.transaction(async db => {
+            // Serialize all decisions/revocations for this engagement and lock
+            // current tenant, reviewer and scope before checking the snapshot.
+            const reviewer=(await db.query("SELECT id FROM users WHERE id=$1 AND role IN ('admin','employee') AND status='active' FOR SHARE",[actor.id])).rows[0];
+            if(!reviewer) fail(403,'Reviewer unavailable.');
+            const row=(await db.query(`SELECT p.*,t.status AS tenant_status,e.status AS engagement_status,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,
+              p.expires_at>clock_timestamp() AS unexpired,
+              p.scope_snapshot=jsonb_build_object('target',e.target,'inScope',e.in_scope,'outOfScope',e.out_of_scope,'authorizedBy',e.authorized_by,'authorizationRef',e.authorization_ref,'attestation',e.authorization_attestation) AS same_scope
+              FROM structured_plan_requests p JOIN engagements e ON e.id=p.engagement_id AND e.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.id=$1 FOR UPDATE OF e FOR SHARE OF t`,[planId])).rows[0];
+            if(!row) fail(404,'Plan not found.');
+            const existing=(await db.query('SELECT decision FROM structured_plan_decisions WHERE request_id=$1',[planId])).rows[0];
+            if(operation==='decision') {
+              if(existing || !row.unexpired || row.tenant_status!=='active' || row.engagement_status!=='active' || !row.authorization_attestation || !row.same_scope || row.requested_by_user_id===actor.id) fail(409,'Plan is unavailable, expired, changed, or already reviewed.');
+              const engagement={id:row.engagement_id,tenantId:row.tenant_id,status:row.engagement_status,attestation:row.authorization_attestation,inScope:row.in_scope,outOfScope:row.out_of_scope};
+              const review=prepareStructuredPlan({tenantId:row.tenant_id,engagement,planId,intent:row.intent,actions:row.action_snapshot});
+              if(!review.eligible || review.planDigest!==row.plan_digest) fail(409,'Plan or review policy changed.');
+              const saved=(await db.query(`INSERT INTO structured_plan_decisions (id,tenant_id,request_id,reviewer_user_id,decision,reason) SELECT $1,$2,$3,$4,$5,$6 WHERE EXISTS (SELECT 1 FROM structured_plan_requests WHERE id=$3 AND expires_at>clock_timestamp()) ON CONFLICT(request_id) DO NOTHING RETURNING decision,reason,created_at`,[randomUUID(),row.tenant_id,planId,actor.id,input.decision,reason])).rows[0];
+              if(!saved) fail(409,'Plan expired or already reviewed.');
+            } else {
+              if(!existing || existing.decision!=='approved') fail(409,'Only an approved record can be revoked.');
+              const saved=(await db.query(`INSERT INTO structured_plan_revocations (id,tenant_id,request_id,reviewer_user_id,reason) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(request_id) DO NOTHING RETURNING id`,[randomUUID(),row.tenant_id,planId,actor.id,reason])).rows[0];
+              if(!saved) fail(409,'Already revoked.');
+            }
+            const data={action:operation==='decision'?'structured_plan.reviewed':'structured_plan.revoked',id:planId,actor:actor.id,decision:operation==='decision'?input.decision:'revoked',reason};
+            await db.query("INSERT INTO audit_events (id,tenant_id,engagement_id,kind,data) VALUES ($1,$2,$3,'engagement',$4)",[randomUUID(),row.tenant_id,row.engagement_id,JSON.stringify(data)]);
+            await event(db,actor.id,data.action,row.tenant_id,planId,data);return {status:data.decision};
+          }); reply(res,200,{result});return true;
         }
         if (path === '/api/staff/manual-plans' && req.method === 'GET') {
           const plans=await ops.transaction(async db => (await db.query(`SELECT p.id,p.tenant_id,t.name AS tenant_name,p.engagement_id,e.status AS engagement_status,t.status AS tenant_status,
