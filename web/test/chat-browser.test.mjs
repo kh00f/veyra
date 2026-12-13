@@ -15,11 +15,15 @@ test('chat interface: context, failure recovery, stale responses and mobile layo
   try {
     browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
     for(const viewport of [{width:390,height:844},{width:1440,height:900}]) {
-      const page=await browser.newPage({viewport}),errors=[],calls=[];page.on('pageerror',e=>errors.push(e.message));
+      const page=await browser.newPage({viewport}),errors=[],calls=[];let provider={configured:true,usable:true,provider:'openrouter',model:'fixture/model',revision:'11111111-1111-4111-8111-111111111111',ownership:'owner',encryptionReady:true};page.on('dialog',dialog=>dialog.accept());page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/api/**',async route=>{
         const req=route.request(),path=new URL(req.url()).pathname;let obj,status=200;
         if(path==='/api/auth/me')obj={user:{email:'client@example.test',role:'client',mustChangePassword:false}};
         else if(path==='/api/client/dashboard')obj={stats:{active_engagements:2,pending_scopes:0,findings:0,pending_manual:0,pending_structured:0,engagement_statuses:{active:2},finding_severities:{},manual_statuses:{},structured_statuses:{}}};
+        else if(path==='/api/client/provider-settings'){
+          if(req.method()==='POST'){const data=req.postDataJSON();if(data.action==='disconnect')provider={configured:false,ownership:'client',encryptionReady:true};else provider={configured:true,usable:true,provider:data.provider,model:data.model,revision:'22222222-2222-4222-8222-222222222222',ownership:'client',encryptionReady:true};}
+          obj={settings:provider};
+        }
         else if(path==='/api/client/engagements')obj={engagements:[{id:'eng1',target:'example.test',status:'active'},{id:'eng2',target:'other.test',status:'active'}]};
         else if(path==='/api/client/manual-plans'||path==='/api/client/structured-plans')obj={plans:[]};
         else if(path==='/api/client/assistant'){
@@ -39,7 +43,28 @@ test('chat interface: context, failure recovery, stale responses and mobile layo
       await prompt.fill('failure');await form.locator('[type=submit]').click();await page.locator('#assistant-error').getByText('Provider unavailable').waitFor();assert.equal(await prompt.inputValue(),'failure');assert.equal(await box.getByText('failure').count(),0);
       await prompt.fill('delayed');await form.locator('[type=submit]').click();await box.getByText('Thinking…').waitFor();await select.selectOption('eng2');await new Promise(r=>setTimeout(r,600));assert.equal(await box.getByText('delayed').count(),0);assert.equal(await box.getByText('Fixture <img src=x onerror=alert(1)> answer').count(),0);
       await prompt.fill('other engagement');await form.locator('[type=submit]').click();await box.getByText('Fixture <img src=x onerror=alert(1)> answer').waitFor();assert.equal(calls.at(-1).engagementId,'eng2');assert.equal(calls.at(-1).messages.length,1);
-      await page.locator('#assistant-clear').click();assert.equal(await box.getByText('other engagement').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);await page.close();
+      await page.locator('#assistant-clear').click();assert.equal(await box.getByText('other engagement').count(),0);
+      await page.locator('[data-view="client-provider"]').click();await page.locator('#client-provider-status').getByText('openrouter',{exact:false}).waitFor();
+      await page.locator('#client-provider-disconnect [name=password]').fill('fixture-password');await page.locator('#client-provider-disconnect button').click();await page.getByText('No key connected.',{exact:false}).waitFor();
+      await page.locator('#client-provider-form [name=provider]').selectOption('anthropic');assert.equal(await page.locator('#client-provider-form [name=model]').inputValue(),'claude-sonnet-4-5');
+      await page.locator('#client-provider-form [name=apiKey]').fill('fixture-private-key');await page.locator('#client-provider-form [name=password]').fill('fixture-password');await page.locator('#client-provider-form button').click();await page.getByText('Your provider settings were saved.',{exact:false}).waitFor();assert.equal(await page.locator('#client-provider-form [name=apiKey]').inputValue(),'');
+      await page.locator('[data-view="client-agent"]').click();await page.locator('#chat-provider-name').getByText('anthropic',{exact:false}).waitFor();assert.equal(await form.locator('[name=consent]').isChecked(),false);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);await page.close();
     }
+    const adminPage=await browser.newPage({viewport:{width:1280,height:900}}),adminCalls=[];
+    await adminPage.route('**/api/**',async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;let obj;
+      if(path==='/api/auth/me')obj={user:{email:'admin@example.test',role:'admin',mustChangePassword:false}};
+      else if(path==='/api/staff/dashboard')obj={stats:{active_tenants:1,active_engagements:1,pending_scopes:0,findings:0,pending_manual:0,pending_structured:0,open_leads:0,engagement_statuses:{},finding_severities:{},manual_statuses:{},structured_statuses:{},lead_statuses:{}}};
+      else if(path==='/api/staff/tenants' && req.method()==='POST'){adminCalls.push(req.postDataJSON());obj={tenant:{id:'tenant1'}};}
+      else if(path==='/api/staff/tenants')obj={tenants:[{id:'tenant1',name:'Example Org',status:'active',seats:2,engagements:0}]};
+      else if(path==='/api/staff/tenants/tenant1/users')obj={users:[{id:'seat1',email:'owner@example.test',status:'active',ownership:'owner',provider:'openrouter',model:'openrouter/free',provider_configured:true},{id:'seat2',email:'client@example.test',status:'active',ownership:'client',provider:'anthropic',model:'claude-test',provider_configured:true}]};
+      else obj={error:'unexpected'};
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(obj)});
+    });
+    await adminPage.goto(`http://127.0.0.1:${server.address().port}/portal`);await adminPage.locator('[data-view="staff-tenants"]').click();
+    const tenantForm=adminPage.locator('#tenant-form');await tenantForm.locator('[name=name]').fill('New Org');await tenantForm.locator('[name=email]').fill('new@example.test');await tenantForm.locator('[name=initialPassword]').fill('fixture-password-123');await tenantForm.locator('[name=providerKey]').fill('unique-fixture-provider-key');await tenantForm.locator('button[type=submit]').click();
+    await adminPage.getByText('Client account provisioned.',{exact:false}).waitFor();assert.equal(adminCalls[0].providerKey,'unique-fixture-provider-key');assert.equal(adminCalls[0].providerModel,'openrouter/free');assert.equal(await tenantForm.locator('[name=providerKey]').inputValue(),'');
+    await adminPage.getByText('View seats ↗').click();const seatPanel=adminPage.locator('#client-seats');await seatPanel.getByText('client@example.test').waitFor();assert.equal(await seatPanel.getByText('Assign OpenRouter').count(),1);assert.equal(await seatPanel.getByText('Disconnect key').count(),1);await adminPage.close();
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

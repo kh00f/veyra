@@ -114,14 +114,14 @@ export function createTenantRepository(pool, principal) {
         return {...row,status:'pending'};
       });
     },
-    async recordAssistantEvent(engagementId, requestId, outcome, model) {
+    async recordAssistantEvent(engagementId, requestId, outcome, model, provider='openrouter') {
       const eid=id(engagementId,'engagement id'),rid=id(requestId,'request id');
-      if (!['requested','completed','failed'].includes(outcome) || typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(model)) throw new Error('invalid assistant event');
+      if (!['openrouter','anthropic','deepseek'].includes(provider) || !['requested','completed','failed'].includes(outcome) || typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(model)) throw new Error('invalid assistant event');
       return transaction(async client => {
         const eng=(await client.query("SELECT id FROM engagements WHERE tenant_id=$1 AND id=$2 AND status='active' AND authorization_attestation=true FOR SHARE",[tenantId,eid])).rows[0];
         if (!eng) throw new Error('active engagement is required');
         // Do not persist prompts, responses or credentials to the audit trail.
-        await appendAudit(client,eid,{kind:'agent_step',data:{action:`assistant.${outcome}`,actor:userId,requestId:rid,provider:'openrouter',model}});
+        await appendAudit(client,eid,{kind:'agent_step',data:{action:`assistant.${outcome}`,actor:userId,requestId:rid,provider,model}});
       });
     },
     async previewSkillSuggestion(input) {

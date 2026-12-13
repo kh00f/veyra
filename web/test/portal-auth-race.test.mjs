@@ -16,6 +16,7 @@ test('a stale startup session check cannot reset a successful first login',async
   }
   for(const id of ['auth-screen','change-screen','workspace','message','auth-notice','login-form','change-form','seat-tenant','client-seats-panel','client-seats-title'])element(id);
   element('login-form').button={disabled:false};element('change-form').button={disabled:false};
+  element('client-provider-form').elements={provider:{addEventListener(){}}};
   element('change-screen').hidden=true;element('workspace').hidden=true;
   const document={cookie:'',querySelector(selector){if(selector==='#change-error')return null;return selector.startsWith('#')?element(selector.slice(1)):null;},querySelectorAll(){return [];},getElementById:element};
   let finishStartup;const startup=new Promise(resolve=>finishStartup=resolve);let meCount=0;

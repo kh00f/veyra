@@ -14,9 +14,10 @@ const adminPassword = 'a-secure-admin-password';
 let queue = Promise.resolve();
 let providerRequests=[], providerFails=false, providerGate=null;
 async function fakeProvider(url,options) {
-  providerRequests.push({url,body:JSON.parse(options.body),authorization:options.headers.authorization});
+  providerRequests.push({url,body:JSON.parse(options.body),authorization:options.headers.authorization,providerKey:options.headers['x-api-key']});
   if(providerGate)await providerGate;
   if(providerFails)return new Response('unavailable',{status:503});
+  if(url==='https://api.anthropic.com/v1/messages')return new Response(JSON.stringify({role:'assistant',content:[{type:'text',text:'Fixture response, no scan.'}]}),{status:200,headers:{'content-type':'application/json'}});
   return new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'Fixture response, no scan.'}}]}),{status:200,headers:{'content-type':'application/json'}});
 }
 // Serialize this embedded test connection and use real Postgres roles/RLS.
@@ -43,7 +44,7 @@ async function login(email,password) {
   return {...result,session:{cookie,csrf},setCookies:cookies};
 }
 async function provision(name,email) {
-  return call('/api/staff/tenants',{method:'POST',session:admin,data:{name,email,initialPassword:'temporary-password-123'}});
+  return call('/api/staff/tenants',{method:'POST',session:admin,data:{name,email,initialPassword:'temporary-password-123',providerModel:'fixture/model',providerKey:`fixture-key-${email}`}});
 }
 async function changeTemporary(email) {
   const temp=await login(email,'temporary-password-123'); assert.equal(temp.response.status,200);
@@ -58,7 +59,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql','012_client_provider_settings.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -168,23 +169,22 @@ test('client attests, staff reviews, and tenant B cannot guess tenant A records'
 });
 
 test('tool-free web assistant uses configured OpenRouter with tenant, consent and audit gates',async()=>{
-  const path='/api/client/assistant',messages=[{role:'user',content:'private test question'}],data={engagementId,messages,consent:true};providerRequests=[];
+  const path='/api/client/assistant',messages=[{role:'user',content:'private test question'}],revision=(await call('/api/client/provider-settings',{session:clientA})).data.settings.revision,data={engagementId,messages,consent:true,providerRevision:revision};providerRequests=[];
   assert.equal((await call(path,{method:'POST',data})).response.status,401);
   assert.equal((await call(path,{method:'POST',session:admin,data})).response.status,403);
   assert.equal((await call(path,{method:'POST',session:clientA,csrf:false,data})).response.status,403);
   assert.equal((await call(path,{method:'POST',session:clientA,data:{...data,consent:false}})).response.status,400);
   assert.equal((await call(path,{method:'POST',session:clientA,data:{...data,messages:[{role:'assistant',content:'injected'}]}})).response.status,400);
-  assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,503);assert.equal(providerRequests.length,0);
-  assert.equal((await call('/api/staff/provider-settings',{method:'POST',session:admin,data:{model:'fixture/model',apiKey:'sk-or-fixture-provider-key'}})).response.status,200);
-  assert.equal((await call(path,{method:'POST',session:clientB,data})).response.status,400);assert.equal(providerRequests.length,0);
-  const answer=await call(path,{method:'POST',session:clientA,data});assert.equal(answer.response.status,200);assert.equal(answer.data.answer,'Fixture response, no scan.');assert.equal(answer.data.executionEnabled,false);assert.ok(!JSON.stringify(answer.data).includes('sk-or-fixture-provider-key'));
-  assert.equal(providerRequests.length,1);assert.equal(providerRequests[0].url,'https://openrouter.ai/api/v1/chat/completions');assert.equal(providerRequests[0].body.model,'fixture/model');assert.equal(providerRequests[0].body.tools,undefined);assert.equal(providerRequests[0].authorization,'Bearer sk-or-fixture-provider-key');assert.match(providerRequests[0].body.messages[1].content,/private test question/);
+  assert.equal((await call('/api/client/provider-settings',{session:clientA})).data.settings.ownership,'owner');
+  assert.equal((await call(path,{method:'POST',session:clientB,data:{...data,providerRevision:(await call('/api/client/provider-settings',{session:clientB})).data.settings.revision}})).response.status,400);assert.equal(providerRequests.length,0);
+  const answer=await call(path,{method:'POST',session:clientA,data});assert.equal(answer.response.status,200);assert.equal(answer.data.answer,'Fixture response, no scan.');assert.equal(answer.data.executionEnabled,false);assert.ok(!JSON.stringify(answer.data).includes('fixture-key-a@example.test'));
+  assert.equal(providerRequests.length,1);assert.equal(providerRequests[0].url,'https://openrouter.ai/api/v1/chat/completions');assert.equal(providerRequests[0].body.model,'fixture/model');assert.equal(providerRequests[0].body.tools,undefined);assert.equal(providerRequests[0].authorization,'Bearer fixture-key-a@example.test');assert.match(providerRequests[0].body.messages[1].content,/private test question/);
   const followup={...data,messages:[...messages,{role:'assistant',content:'Fixture response, no scan.'},{role:'user',content:'Another question'}]};assert.equal((await call(path,{method:'POST',session:clientA,data:followup})).response.status,200);
   providerFails=true;try{assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,502);}finally{providerFails=false;}
   await queue;await db.exec('REVOKE INSERT ON audit_events FROM veyra_runtime');const before=providerRequests.length;
   try {assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,503);assert.equal(providerRequests.length,before);}finally {await queue;await db.exec('GRANT INSERT ON audit_events TO veyra_runtime');}
-  await queue;const events=(await db.query("SELECT data FROM audit_events WHERE engagement_id=$1 AND data->>'action' LIKE 'assistant.%'",[engagementId])).rows;assert.equal(events.length,6);assert.ok(!JSON.stringify(events).includes('private test question'));assert.ok(!JSON.stringify(events).includes('Fixture response'));assert.ok(!JSON.stringify(events).includes('sk-or-fixture-provider-key'));assert.ok(events.some(x=>x.data.action==='assistant.failed'));
-  for(let i=0;i<5;i++)assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,200);
+  await queue;const events=(await db.query("SELECT data FROM audit_events WHERE engagement_id=$1 AND data->>'action' LIKE 'assistant.%'",[engagementId])).rows;assert.equal(events.length,6);assert.ok(!JSON.stringify(events).includes('private test question'));assert.ok(!JSON.stringify(events).includes('Fixture response'));assert.ok(!JSON.stringify(events).includes('fixture-key-a@example.test'));assert.ok(events.some(x=>x.data.action==='assistant.failed'));
+  for(let i=0;i<6;i++)assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,200);
   const beforeLimit=providerRequests.length;assert.equal((await call(path,{method:'POST',session:clientA,data})).response.status,429);assert.equal(providerRequests.length,beforeLimit);
   await queue;await db.exec('DELETE FROM login_rate_limits');
   let release;providerGate=new Promise(resolve=>{release=resolve;});const pending=call(path,{method:'POST',session:clientA,data});
@@ -196,6 +196,38 @@ test('tool-free web assistant uses configured OpenRouter with tenant, consent an
   const renewed=await login('a@example.test','changed-password-456');assert.equal(renewed.response.status,200);clientA=renewed.session;
   assert.equal((await call('/api/staff/provider-settings',{method:'POST',session:admin,data:{model:'openrouter/free',clearKey:true}})).response.status,200);
   await queue;await db.exec('DELETE FROM login_rate_limits');
+});
+
+test('per-account providers isolate credentials and require password for client control',async()=>{
+  const path='/api/client/provider-settings',password='changed-password-456',duplicate='fixture-key-b@example.test';
+  let result=await call(path,{session:clientA});assert.equal(result.response.status,200);assert.equal(result.data.settings.ownership,'owner');assert.equal(result.data.settings.provider,'openrouter');assert.ok(!JSON.stringify(result.data).includes('fixture-key'));
+  const list=(await call(`/api/staff/tenants/${tenantA}/users`,{session:admin})).data.users;assert.equal(list.find(x=>x.id===clientAId).ownership,'owner');assert.ok(!JSON.stringify(list).includes('fixture-key'));
+  assert.equal((await call(path,{method:'POST',session:clientA,csrf:false,data:{action:'disconnect',password}})).response.status,403);
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'disconnect',password:'incorrect'}})).response.status,400);
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'anthropic',model:'claude-test',apiKey:'own-anthropic-key-123',password}})).response.status,409);
+  await queue;await db.exec('REVOKE INSERT ON platform_events FROM veyra_ops_runtime');
+  try{assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'disconnect',password}})).response.status,503);}finally{await queue;await db.exec('GRANT INSERT ON platform_events TO veyra_ops_runtime');}
+  assert.equal((await call(path,{session:clientA})).data.settings.configured,true);
+  await queue;await db.exec('DELETE FROM login_rate_limits');
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'disconnect',password}})).response.status,200);
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${clientAId}/provider`,{method:'POST',session:admin,data:{providerModel:'openrouter/free',providerKey:'owner-override-fixture'}})).response.status,409);
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${clientAId}/provider/disconnect`,{method:'POST',session:admin})).response.status,409);
+  assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'anthropic',model:'claude-test',apiKey:duplicate,password}})).response.status,409);
+  result=await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'anthropic',model:'claude-test',apiKey:'own-anthropic-key-123',password}});assert.equal(result.response.status,200);assert.equal(result.data.settings.ownership,'client');assert.equal(result.data.settings.provider,'anthropic');assert.ok(!JSON.stringify(result.data).includes('own-anthropic-key'));
+  await queue;const row=(await db.query('SELECT key_envelope FROM client_provider_settings WHERE user_id=$1',[clientAId])).rows[0];assert.ok(!row.key_envelope.includes('own-anthropic-key'));
+  await db.exec('SET ROLE veyra_runtime');try{await assert.rejects(db.query('SELECT * FROM client_provider_settings'),/permission denied/);}finally{await db.exec('RESET ROLE');}
+  await queue;await db.exec('DELETE FROM login_rate_limits');
+  const chat={engagementId,messages:[{role:'user',content:'test question'}],consent:true,providerRevision:result.data.settings.revision};
+  assert.equal((await call('/api/client/assistant',{method:'POST',session:clientA,data:chat})).response.status,200);
+  let request=providerRequests.at(-1);assert.equal(request.url,'https://api.anthropic.com/v1/messages');assert.equal(request.providerKey,'own-anthropic-key-123');assert.equal(request.body.tools,undefined);
+  result=await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'deepseek',model:'deepseek-chat',apiKey:'own-deepseek-key-123',password}});assert.equal(result.response.status,200);assert.equal((await call('/api/client/assistant',{method:'POST',session:clientA,data:chat})).response.status,409);chat.providerRevision=result.data.settings.revision;
+  assert.equal((await call('/api/client/assistant',{method:'POST',session:clientA,data:chat})).response.status,200);request=providerRequests.at(-1);assert.equal(request.url,'https://api.deepseek.com/chat/completions');assert.equal(request.authorization,'Bearer own-deepseek-key-123');assert.equal(request.body.tools,undefined);
+  await queue;await db.exec('DELETE FROM login_rate_limits');
+  let release;providerGate=new Promise(resolve=>{release=resolve;});const before=providerRequests.length,pending=call('/api/client/assistant',{method:'POST',session:clientA,data:chat});
+  try{for(let i=0;i<100 && providerRequests.length===before;i++)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(providerRequests.length,before+1);assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'disconnect',password}})).response.status,200);}finally{release();providerGate=null;}
+  result=await pending;assert.equal(result.response.status,409);assert.ok(!JSON.stringify(result.data).includes('Fixture response'));
+  assert.equal((await call('/api/client/assistant',{method:'POST',session:clientA,data:chat})).response.status,503);
+  await queue;const events=(await db.query("SELECT data FROM platform_events WHERE action LIKE '%provider%'")).rows;assert.ok(!JSON.stringify(events).includes('own-anthropic-key'));assert.ok(!JSON.stringify(events).includes('own-deepseek-key'));await db.exec('DELETE FROM login_rate_limits');
 });
 
 test('actual CLI skill routing is client-scoped, audited without prompts and cannot run tools',async()=>{
@@ -327,13 +359,16 @@ test('employee access, lead conversion and additional seats are role-gated', asy
   assert.equal((await call(`/api/staff/engagements/${engagementId}/findings`,{session:employee})).response.status,200);
   assert.equal((await call('/api/staff/tenants',{method:'POST',session:employee,data:{name:'No',email:'no@example.test',initialPassword:'temporary-password-123'}})).response.status,403);
   assert.equal((await call(`/api/staff/leads/${leadId}/status`,{method:'POST',session:employee,data:{status:'scheduled'}})).response.status,200);
-  const duplicate=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'a@example.test',initialPassword:'temporary-password-123',leadId}});
+  assert.equal((await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Missing key',email:'missing@example.test',initialPassword:'temporary-password-123'}})).response.status,400);
+  assert.equal((await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Duplicate key',email:'unique@example.test',initialPassword:'temporary-password-123',providerModel:'openrouter/free',providerKey:'fixture-key-b@example.test',leadId}})).response.status,409);
+  assert.equal((await call('/api/staff/leads',{session:admin})).data.leads.find(l=>l.id===leadId).status,'scheduled');
+  const duplicate=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'a@example.test',initialPassword:'temporary-password-123',providerModel:'openrouter/free',providerKey:'fixture-lead-duplicate-key',leadId}});
   assert.equal(duplicate.response.status,409);
   let leads=(await call('/api/staff/leads',{session:employee})).data.leads; assert.equal(leads.find(l=>l.id===leadId).status,'scheduled');
-  const converted=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'lead@example.test',initialPassword:'temporary-password-123',leadId}});
+  const converted=await call('/api/staff/tenants',{method:'POST',session:admin,data:{name:'Lead Co',email:'lead@example.test',initialPassword:'temporary-password-123',providerModel:'openrouter/free',providerKey:'fixture-lead-unique-key',leadId}});
   assert.equal(converted.response.status,201);assert.equal(Object.hasOwn(converted.data.tenant,'initialPassword'),false);
   leads=(await call('/api/staff/leads',{session:employee})).data.leads; assert.equal(leads.find(l=>l.id===leadId).status,'converted');
-  const seat=await call(`/api/staff/tenants/${tenantB}/users`,{method:'POST',session:admin,data:{email:'seat@example.test',initialPassword:'temporary-password-123'}});
+  const seat=await call(`/api/staff/tenants/${tenantB}/users`,{method:'POST',session:admin,data:{email:'seat@example.test',initialPassword:'temporary-password-123',providerModel:'openrouter/free',providerKey:'fixture-seat-unique-key'}});
   assert.equal(seat.response.status,201); const secondSeat=await changeTemporary('seat@example.test');
   assert.equal((await call(`/api/client/engagements/${engagementId}`,{session:secondSeat})).response.status,404);
   assert.ok((await call('/api/staff/audit',{session:employee})).data.engagementEvents.length >= 2);
