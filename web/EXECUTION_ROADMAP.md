@@ -33,3 +33,6 @@ The client Agent workspace also has a custom, **tool-free** model assistant. It 
 7. **Sandbox/demo and launch.** Only after independent verification, define a genuinely isolated, pre-scoped sandbox and separately approve its operational controls. Assisted and sandbox requests remain lead intake until then. Exercise negative and fault-injection tests end to end, conduct security review and only then decide whether to enable any execution.
 
 No step authorizes a scan by itself. The existing CLI keeps its file-based store; web changes must not weaken CLI behavior or existing tool-layer scope/approval requirements.
+
+### Revision history for preparation reviews
+Migration 011 adds monotonic tenant and engagement review revisions so a scope change or tenant suspension followed by restoration does not resurrect an old structured review. Reviews created before the migration are deliberately stale. This improves preparation records only: it does **not** provide action consumption, live revocation, network containment, or authority to execute tools.

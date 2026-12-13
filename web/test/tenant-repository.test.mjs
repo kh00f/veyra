@@ -24,6 +24,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/006_engagement_attestation.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../db/008_manual_plan_reviews.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../db/009_structured_plan_reviews.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../db/011_review_revisions.sql', import.meta.url),'utf8'));
   await db.query("INSERT INTO tenants (id,name,status) VALUES ($1,'A','active'),($2,'B','active'),($3,'C','suspended')", [TENANT_A,TENANT_B,TENANT_C]);
   await db.query("INSERT INTO users (id,tenant_id,email,role) VALUES ($1,$2,'a@example.test','client'),($3,$4,'b@example.test','client'),($5,$6,'c@example.test','client')", [USER_A,TENANT_A,USER_B,TENANT_B,USER_C,TENANT_C]);
   await db.exec('SET ROLE veyra_runtime');

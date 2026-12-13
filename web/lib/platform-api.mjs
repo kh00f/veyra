@@ -311,12 +311,13 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
             if(!reviewer) fail(403,'Reviewer unavailable.');
             const row=(await db.query(`SELECT p.*,t.status AS tenant_status,e.status AS engagement_status,e.target,e.in_scope,e.out_of_scope,e.authorized_by,e.authorization_ref,e.authorization_attestation,
               p.expires_at>clock_timestamp() AS unexpired,
+              (p.engagement_revision=e.review_revision AND p.tenant_revision=t.review_revision) AS same_revisions,
               p.scope_snapshot=jsonb_build_object('target',e.target,'inScope',e.in_scope,'outOfScope',e.out_of_scope,'authorizedBy',e.authorized_by,'authorizationRef',e.authorization_ref,'attestation',e.authorization_attestation) AS same_scope
               FROM structured_plan_requests p JOIN engagements e ON e.id=p.engagement_id AND e.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.id=$1 FOR UPDATE OF e FOR SHARE OF t`,[planId])).rows[0];
             if(!row) fail(404,'Plan not found.');
             const existing=(await db.query('SELECT decision FROM structured_plan_decisions WHERE request_id=$1',[planId])).rows[0];
             if(operation==='decision') {
-              if(existing || !row.unexpired || row.tenant_status!=='active' || row.engagement_status!=='active' || !row.authorization_attestation || !row.same_scope || row.requested_by_user_id===actor.id) fail(409,'Plan is unavailable, expired, changed, or already reviewed.');
+              if(existing || !row.unexpired || row.tenant_status!=='active' || row.engagement_status!=='active' || !row.authorization_attestation || !row.same_scope || !row.same_revisions || row.requested_by_user_id===actor.id) fail(409,'Plan is unavailable, expired, changed, or already reviewed.');
               const engagement={id:row.engagement_id,tenantId:row.tenant_id,status:row.engagement_status,attestation:row.authorization_attestation,inScope:row.in_scope,outOfScope:row.out_of_scope};
               const review=prepareStructuredPlan({tenantId:row.tenant_id,engagement,planId,intent:row.intent,actions:row.action_snapshot});
               if(!review.eligible || review.planDigest!==row.plan_digest) fail(409,'Plan or review policy changed.');

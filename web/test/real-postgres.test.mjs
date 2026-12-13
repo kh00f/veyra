@@ -24,7 +24,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
     await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
     await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
-    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
     function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
     tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
     const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
@@ -62,7 +62,13 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const structured=await call('/api/client/structured-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Review resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]}});assert.equal(structured.status,201);
     assert.equal((await call('/api/client/structured-plans',{session:b})).data.plans.length,0);
     const dashboard=(await call('/api/client/dashboard',{session:a})).data.stats;assert.equal(dashboard.pending_structured,1);assert.equal(dashboard.engagement_statuses.active,1);assert.equal(dashboard.structured_statuses.pending,1);assert.deepEqual((await call('/api/client/dashboard',{session:b})).data.stats.engagement_statuses,{});
-    const sid=structured.data.plan.id;
+    const drift=await call('/api/client/structured-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Scope restore regression',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]}});assert.equal(drift.status,201);
+    await admin.query("UPDATE engagements SET target='elsewhere.test' WHERE id=$1",[eid]);await admin.query("UPDATE engagements SET target='example.test' WHERE id=$1",[eid]);
+    assert.equal((await call('/api/client/structured-plans',{session:a})).data.plans.find(p=>p.id===drift.data.plan.id).status,'stale');
+    assert.equal((await call(`/api/staff/structured-plans/${drift.data.plan.id}/decision`,{method:'POST',session:staff,data:{decision:'approved',reason:'Restored scope'}})).status,409);
+    // The original plan is stale as well; create a fresh request for the concurrent review test.
+    const freshPlan=await call('/api/client/structured-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Review fresh resource',actions:[{tool:'http_request',input:{url:'https://example.test/',method:'GET'}}]}});assert.equal(freshPlan.status,201);
+    const sid=freshPlan.data.plan.id;
     const structuredReviews=await Promise.all(['approved','denied'].map(decision=>call(`/api/staff/structured-plans/${sid}/decision`,{method:'POST',session:staff,data:{decision,reason:'Reviewed'}})));
     assert.deepEqual(structuredReviews.map(r=>r.status).sort(),[200,409]);
     const state=(await call('/api/client/structured-plans',{session:a})).data.plans.find(p=>p.id===sid).status;

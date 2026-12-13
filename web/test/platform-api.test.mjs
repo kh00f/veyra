@@ -58,7 +58,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -282,10 +282,26 @@ test('dashboards are tenant isolated and structured decisions are immutable and 
   assert.equal((await call(`/api/staff/structured-plans/${expired}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Late'}})).response.status,409);
   assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===expired).status,'expired');
   const drift=(await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  const formerlyApproved=(await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  assert.equal((await call(`/api/staff/structured-plans/${formerlyApproved.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Review only'}})).response.status,200);
+  const legacy='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeec';await queue;
+  await db.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest)
+    SELECT $1,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest FROM structured_plan_requests WHERE id=$2`,[legacy,drift.id]);
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===legacy).status,'stale');
   await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['changed.test'] WHERE id=$1",[engagementId]);
   try {assert.equal((await call(`/api/staff/structured-plans/${drift.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Old scope'}})).response.status,409);
     assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===drift.id).status,'stale');
   } finally {await queue;await db.query("UPDATE engagements SET in_scope=ARRAY['example.test'] WHERE id=$1",[engagementId]);}
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===drift.id).status,'stale');
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===formerlyApproved.id).status,'stale');
+  assert.equal((await call(`/api/staff/structured-plans/${drift.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Restored scope'}})).response.status,409);
+  const stable=(await call('/api/client/structured-plans',{method:'POST',session:clientA,data:payload})).data.plan;
+  await queue;const prior=(await db.query('SELECT review_revision FROM engagements WHERE id=$1',[engagementId])).rows[0].review_revision;
+  await db.query('UPDATE engagements SET finding_counter=finding_counter+1 WHERE id=$1',[engagementId]);assert.equal((await db.query('SELECT review_revision FROM engagements WHERE id=$1',[engagementId])).rows[0].review_revision,prior);
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===stable.id).status,'pending');
+  await db.query("UPDATE tenants SET status='suspended' WHERE id=$1",[tenantA]);await db.query("UPDATE tenants SET status='active' WHERE id=$1",[tenantA]);
+  assert.equal((await call('/api/client/structured-plans',{session:clientA})).data.plans.find(p=>p.id===stable.id).status,'stale');
+  assert.equal((await call(`/api/staff/structured-plans/${stable.id}/decision`,{method:'POST',session:admin,data:{decision:'approved',reason:'Restored tenant'}})).response.status,409);
   assert.equal((await fetch(base+'/api/sessions',{method:'POST'})).status,404);
 });
 

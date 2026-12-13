@@ -46,7 +46,10 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/007_staff_management.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/008_manual_plan_reviews.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/009_structured_plan_reviews.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/010_provider_settings.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/011_review_revisions.sql
 ```
+
+Structured plan reviews created before migration 011 become permanently stale because their historical scope and tenant revisions cannot be proven. Submit new reviews if needed. These records are still preparation only and do not authorize execution.
 
 Existing engagements created before migration 006 are marked unattested; staff cannot approve them. Reject them and have the client submit a new request with attestation. The database roles must exist before their respective grants run.
 

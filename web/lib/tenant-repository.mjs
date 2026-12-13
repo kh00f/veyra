@@ -102,13 +102,14 @@ export function createTenantRepository(pool, principal) {
     async createStructuredPlan(input) {
       const eid=id(input?.engagementId,'engagement id'), intent=text(input?.intent,'intent',500), planId=randomUUID();
       return transaction(async client => {
+        const tenant=(await client.query("SELECT review_revision FROM tenants WHERE id=$1 AND status='active'",[tenantId])).rows[0];
         const e=(await client.query("SELECT * FROM engagements WHERE tenant_id=$1 AND id=$2 AND status='active' AND authorization_attestation=true FOR SHARE",[tenantId,eid])).rows[0];
-        if(!e) throw new Error('active engagement is required');
+        if(!e || !tenant) throw new Error('active engagement is required');
         const eng=engagement(e), review=prepareStructuredPlan({tenantId,engagement:eng,planId,intent,actions:input?.actions});
         if(!review.eligible) throw new Error(`invalid plan: ${review.reason}`);
         const scope={target:e.target,inScope:e.in_scope,outOfScope:e.out_of_scope,authorizedBy:e.authorized_by,authorizationRef:e.authorization_ref,attestation:e.authorization_attestation};
         const actions=review.plan.actions.map(a=>({tool:a.tool,input:a.input}));
-        const row=(await client.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[planId,tenantId,eid,userId,review.plan.intent,JSON.stringify(actions),JSON.stringify(scope),review.planDigest])).rows[0];
+        const row=(await client.query(`INSERT INTO structured_plan_requests (id,tenant_id,engagement_id,requested_by_user_id,intent,action_snapshot,scope_snapshot,plan_digest,engagement_revision,tenant_revision) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,[planId,tenantId,eid,userId,review.plan.intent,JSON.stringify(actions),JSON.stringify(scope),review.planDigest,e.review_revision,tenant.review_revision])).rows[0];
         await appendAudit(client,eid,{kind:'engagement',data:{action:'structured_plan.submitted',id:planId,actor:userId}});
         return {...row,status:'pending'};
       });
