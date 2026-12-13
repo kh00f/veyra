@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
   const message = $('#message'), notice = $('#auth-notice');
-  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0;
+  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0, assistantPending = false;
   // Only preview responses include this per-tab, test-data-only fallback. It
   // avoids third-party cookie restrictions; production uses HttpOnly cookies.
   const previewStorageKey='veyra-preview-session';
@@ -38,7 +38,7 @@
   }
   function clearWorkspace() {
     ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
-    assistantEpoch++;assistantTurns=[];$('#assistant-messages').replaceChildren();$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
+    clearAssistant();$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
     ['client-detail-title','staff-detail-title','user-email','user-role'].forEach(id => { document.getElementById(id).textContent = ''; });
@@ -168,25 +168,48 @@
     renderStructuredPlans(structured.plans,false);
   }
   function clearAssistant() {
-    assistantEpoch++;assistantTurns=[];const box=$('#assistant-messages');box.replaceChildren(make('p','assistant-empty','Your conversation will appear here.'));
-    $('#assistant-form').elements.prompt.value='';
+    assistantEpoch++; assistantTurns=[]; assistantPending=false;
+    $('#assistant-messages').replaceChildren($('#assistant-welcome').content.cloneNode(true));
+    const form=$('#assistant-form'); form.elements.prompt.value=''; form.elements.prompt.disabled=false; $('button[type=submit]',form).disabled=false;
+    $('#assistant-error').hidden=true; $('#assistant-error').textContent='';
+  }
+  function assistantBubble(role, text) {
+    const box=$('#assistant-messages'); if(box.querySelector('.assistant-empty'))box.replaceChildren();
+    const bubble=make('article',`assistant-turn ${role==='YOU'?'is-user':'is-agent'}`);
+    bubble.append(make('b','',role),make('p','',text));box.append(bubble);box.scrollTop=box.scrollHeight;return bubble;
   }
   $('#assistant-engagement').addEventListener('change',clearAssistant);
   $('#assistant-clear').addEventListener('click',clearAssistant);
-  $('#assistant-form').addEventListener('submit',event=>{
-    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),engagementId=form.elements.engagementId.value,prompt=form.elements.prompt.value.trim(),currentAssistant=assistantEpoch;
-    submit(button,async()=>{
-      if(!engagementId || !prompt || !form.elements.consent.checked)throw new Error('Select an engagement and confirm provider consent.');
-      const recent=assistantTurns.slice(-6).map(turn=>({role:turn.role,content:turn.content.slice(0,1500)}));
-      const messages=[...recent,{role:'user',content:prompt}];
-      while(messages.length>1 && new TextEncoder().encode(JSON.stringify(messages)).length>8000)messages.splice(0,2);
+  $('#assistant-messages').addEventListener('click',event=>{
+    const suggestion=event.target.closest('[data-chat-suggestion]');if(!suggestion)return;
+    const prompt=$('#assistant-form').elements.prompt;prompt.value=suggestion.dataset.chatSuggestion;prompt.focus();
+  });
+  $('#assistant-prompt').addEventListener('keydown',event=>{
+    if(event.key==='Enter' && !event.shiftKey && !event.isComposing){event.preventDefault();if(!assistantPending)$('#assistant-form').requestSubmit();}
+  });
+  $('#assistant-form').addEventListener('submit',async event=>{
+    event.preventDefault(); if(assistantPending)return;
+    const form=event.currentTarget,button=$('button[type=submit]',form),engagementId=form.elements.engagementId.value,prompt=form.elements.prompt.value.trim(),currentAssistant=assistantEpoch;
+    if(!engagementId || !prompt || !form.elements.consent.checked)return;
+    const recent=assistantTurns.slice(-6).map(turn=>({role:turn.role,content:turn.content.slice(0,1500)}));
+    const messages=[...recent,{role:'user',content:prompt}];
+    while(messages.length>1 && new TextEncoder().encode(JSON.stringify(messages)).length>8000)messages.splice(0,2);
+    assistantPending=true;button.disabled=true;$('#assistant-error').hidden=true;form.elements.prompt.value='';form.elements.prompt.disabled=true;
+    const bubble=assistantBubble('YOU',prompt), waiting=assistantBubble('VEYRA','Thinking…');waiting.classList.add('is-pending');
+    try {
       const {answer}=await api('/api/client/assistant',{method:'POST',data:{engagementId,messages,consent:true}});
       if(currentAssistant!==assistantEpoch || form.elements.engagementId.value!==engagementId)return;
-      assistantTurns.push({role:'user',content:prompt},{role:'assistant',content:answer});assistantTurns=assistantTurns.slice(-6);if(form.elements.prompt.value.trim()===prompt)form.elements.prompt.value='';
-      const box=$('#assistant-messages');if(box.querySelector('.assistant-empty'))box.replaceChildren();
-      for(const [role,text] of [['YOU',prompt],['VEYRA',answer]]){const bubble=make('article',`assistant-turn ${role==='YOU'?'is-user':'is-agent'}`);bubble.append(make('b','',role),make('p','',text));box.append(bubble);}
-      while(box.children.length>40)box.firstElementChild.remove();box.scrollTop=box.scrollHeight;
-    });
+      waiting.remove();assistantBubble('VEYRA',answer);assistantTurns.push({role:'user',content:prompt},{role:'assistant',content:answer});assistantTurns=assistantTurns.slice(-6);
+      const box=$('#assistant-messages');while(box.children.length>40)box.firstElementChild.remove();
+    } catch(error) {
+      if(currentAssistant!==assistantEpoch || error.cancelled)return;
+      if(error.status===401){authView();showNotice('Your session has ended. Please sign in again.');return;}
+      waiting.remove();bubble.remove();if(!form.elements.prompt.value)form.elements.prompt.value=prompt;
+      const errorBox=$('#assistant-error');errorBox.textContent=error.message || 'Unable to get a response. Please try again.';errorBox.hidden=false;
+      if(!$('#assistant-messages').children.length)$('#assistant-messages').replaceChildren($('#assistant-welcome').content.cloneNode(true));
+    } finally {
+      if(currentAssistant===assistantEpoch){assistantPending=false;button.disabled=false;form.elements.prompt.disabled=false;}
+    }
   });
   $('#skill-suggestion-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form),result=$('#skill-suggestion-result');
