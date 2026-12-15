@@ -28,16 +28,40 @@ export interface PlanRequest {
   intent: string;
   tools: string[];
   targets: string[];
+  /** Exact input for a single tool invocation, when requesting action approval. */
+  actionInput?: Record<string, any>;
+}
+
+// Do not let a scope-required tool receive ambiguous or unchecked target input.
+// This validates the declared entry target, not redirects, DNS or subprocess
+// expansion. Those need an independent egress boundary before web execution.
+function actionTarget(input: any): string | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const keys = ["url", "target", "host", "domain", "url_with_FUZZ"];
+  const values = keys.filter(k => input[k] !== undefined).map(k => input[k]);
+  if (values.length !== 1 || typeof values[0] !== "string") return null;
+  const raw = values[0];
+  if (raw.length > 2048 || raw !== raw.trim() || /[\s,\\]/.test(raw)) return null;
+  let host: string;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      if (url.username || url.password) return null;
+      host = url.hostname;
+    } catch { return null; }
+  } else host = raw;
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(host) || /fuzz/i.test(host)) return null;
+  return raw;
 }
 
 function isRepetition(
   prevSteps: { tool: string; input: any }[],
-  next: { tool: string; input: any },
+  next: { name: string; arguments: any },
 ): boolean {
   if (prevSteps.length < 2) return false;
   const last = prevSteps[prevSteps.length - 1];
-  const sameTool = last.tool === next.tool;
-  const sameInput = JSON.stringify(last.input) === JSON.stringify(next.input);
+  const sameTool = last.tool === next.name;
+  const sameInput = JSON.stringify(last.input) === JSON.stringify(next.arguments);
   return sameTool && sameInput;
 }
 
@@ -190,7 +214,7 @@ export async function runAgent(
     description: t.description,
     parameters: {
       type: "object",
-      properties: paramsToSchema(t.params),
+      properties: t.name === "confirm_plan" ? {intent:{type:"string"},tools:{type:"array",items:{type:"string"}},targets:{type:"array",items:{type:"string"}}} : paramsToSchema(t.params),
       required: requiredParams(t.params),
     },
   }));
@@ -226,14 +250,17 @@ export async function runAgent(
     // ── Plan confirmation hook ──────────────────────────────
     if (call.name === "confirm_plan" && onPlan) {
       const intent = String((call.arguments as any)?.intent ?? "");
-      const planTools = Array.isArray((call.arguments as any)?.tools)
+      const planTools: string[] = Array.isArray((call.arguments as any)?.tools)
         ? (call.arguments as any).tools.map(String)
         : [];
-      const planTargets = Array.isArray((call.arguments as any)?.targets)
+      const planTargets: string[] = Array.isArray((call.arguments as any)?.targets)
         ? (call.arguments as any).targets.map(String)
         : [];
 
-      const approved = await onPlan({ intent, tools: planTools, targets: planTargets });
+      if (!intent.trim() || !planTools.length || !planTargets.length || planTargets.some(target => !checkScope(engagement, target).allowed)) {
+        return {answer: "Plan refused: a nonempty intent, tools and in-scope targets are required.", steps, provider, skill: skill?.id ?? null};
+      }
+      const approved = (await onPlan({ intent, tools: planTools, targets: planTargets })) === true;
 
       if (!approved) {
         writeAudit({
@@ -258,7 +285,7 @@ export async function runAgent(
       });
       messages.push({
         role: "tool",
-        content: `plan accepted: ${intent}. You may now proceed with: ${planTools.join(", ") || "(no tools)"}. Targets: ${planTargets.join(", ") || "(none)"}. Do not deviate from this plan.`,
+        content: `plan acknowledged: ${intent}. Proposed tools: ${planTools.join(", ")}. Targets: ${planTargets.join(", ")}. Each tool invocation still requires separate operator approval.`,
         tool_call_id: "call_0",
       });
       steps.push({
@@ -293,6 +320,26 @@ export async function runAgent(
       output = `error: unknown tool "${call.name}". Available: ${visibleTools.map((t) => t.name).join(", ")}`;
     } else if (skill?.tools && !skill.tools.includes(call.name) && call.name !== "confirm_plan") {
       output = `error: tool "${call.name}" is not allowed by the active skill "${skill.name}"`;
+    } else if (tool.name === "confirm_plan" && !onPlan) {
+      output = "refused: human approval is unavailable";
+    } else if (tool.scopeRequired && (!actionTarget(call.arguments) || !ctx.scopeCheck(actionTarget(call.arguments)!).allowed)) {
+      output = `refused: ${tool.name} requires one unambiguous in-scope target`;
+      ctx.audit({tool: tool.name, input: call.arguments, allowed: false, reason: "invalid or out-of-scope target"});
+    } else if ((!tool.safe || tool.scopeRequired) && !onPlan) {
+      output = `refused: ${tool.name} requires human approval for this exact action`;
+      ctx.audit({tool: tool.name, input: call.arguments, allowed: false, reason: "no human approval callback"});
+    } else if (!tool.safe || tool.scopeRequired) {
+      // Approval is per invocation and includes the complete input; a model's
+      // earlier plan is never treated as permission for changed arguments.
+      const approvedInput = structuredClone(call.arguments);
+      const approved = (await onPlan!({intent: `Approve this single ${tool.name} action`, tools: [tool.name], targets: [], actionInput: structuredClone(approvedInput)})) === true;
+      ctx.audit({tool: tool.name, input: approvedInput, allowed: approved, reason: approved ? "operator approved exact invocation" : "operator declined invocation"});
+      if (!approved) output = `refused: operator declined ${tool.name}`;
+      else {
+        onStep?.(tool.activity(approvedInput));
+        try { output = await tool.run(approvedInput, ctx); }
+        catch (e: any) { output = `error: ${e?.message ?? String(e)}`; }
+      }
     } else {
       onStep?.(tool.activity(call.arguments));
       try {

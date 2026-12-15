@@ -7,9 +7,8 @@
 // intercept the call, show the plan, and prompt yes/no. If the operator
 // declines, the agent loop stops with "plan declined".
 //
-// If the CLI does not register an onPlan hook, the tool still validates and
-// returns an "accepted" message — the plan is logged to the audit trail either
-// way, so the thesis can reconstruct exactly what the agent intended.
+// The agent loop handles interactive approval and refuses when no human
+// callback is present. This informational tool does not grant execution rights.
 
 import { register, type Tool } from "./registry.ts";
 
@@ -48,7 +47,7 @@ export const confirmPlan: Tool = {
       reason: "plan proposed",
     });
 
-    return `plan accepted: ${intent}. You may now proceed with: ${
+    return `plan recorded (not execution approval): ${intent}. Proposed tools: ${
       tools.join(", ") || "(no tools)"
     }. Targets: ${targets.join(", ") || "(none)"}. Do not deviate from this plan.`;
   },

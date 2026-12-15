@@ -2,6 +2,7 @@
 // No cascade. If the configured provider is missing its key, `complete`
 // fails loudly with a clear message.
 
+import { anthropicProvider } from "./anthropic.ts";
 import { ollamaProvider } from "./ollama.ts";
 import { openAICompatProvider } from "./openai-compat.ts";
 import type { CompletionRequest, CompletionResponse, Provider } from "./provider.ts";
@@ -52,6 +53,16 @@ function pickProvider(): { provider: Provider; key: string } {
         key,
       };
     }
+    case "anthropic": {
+      const key = process.env.ANTHROPIC_API_KEY;
+      if (!key) throw new Error("ANTHROPIC_API_KEY is not set.");
+      return {provider:anthropicProvider(process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5"),key};
+    }
+    case "deepseek": {
+      const key = process.env.DEEPSEEK_API_KEY;
+      if (!key) throw new Error("DEEPSEEK_API_KEY is not set.");
+      return {provider:openAICompatProvider("deepseek","https://api.deepseek.com",process.env.DEEPSEEK_MODEL || "deepseek-chat"),key};
+    }
     case "openrouter": {
       const key = process.env.OPENROUTER_API_KEY;
       if (!key) throw new Error("OPENROUTER_API_KEY is not set. Get one at https://openrouter.ai/keys");
@@ -75,7 +86,7 @@ function pickProvider(): { provider: Provider; key: string } {
       return { provider: ollamaProvider, key: "" };
     default:
       throw new Error(
-        `unknown VEYRA_PROVIDER "${whichNorm}" — use groq | cerebras | mistral | openrouter | openai-compat | ollama`,
+        `unknown VEYRA_PROVIDER "${whichNorm}" — use groq | cerebras | mistral | openrouter | anthropic | deepseek | openai-compat | ollama`,
       );
   }
 }

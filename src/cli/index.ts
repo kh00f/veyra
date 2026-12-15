@@ -148,6 +148,10 @@ async function shell() {
           info(`plan     ${c.mint(plan.intent)}`);
           if (plan.tools.length) info(`tools    ${c.cyan(plan.tools.join(", "))}`);
           if (plan.targets.length) info(`targets  ${c.text(plan.targets.join(", "))}`);
+          if (plan.actionInput) {
+            console.log("  Exact action input (may contain sensitive data):");
+            console.log(JSON.stringify(plan.actionInput, null, 2));
+          }
           console.log("");
           const answer = (
             await rl.question("  " + c.faint("proceed? (y/N) ›") + " ")

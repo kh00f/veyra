@@ -1,6 +1,4 @@
-// web_fetch — public read-only HTTP fetch. Does NOT check engagement scope,
-// because reading a public URL is the same as opening it in a browser.
-// Separate from http_request, which tests a scoped target.
+// web_fetch — read-only HTTP fetch, subject to engagement scope and action approval.
 
 import { register, type Tool } from "./registry.ts";
 import { writeAudit } from "../safety/audit.ts";
@@ -11,10 +9,10 @@ const VEYRA_UA =
 export const webFetch: Tool = {
   name: "web_fetch",
   safe: true,
-  scopeRequired: false,
+  scopeRequired: true,
   description:
-    "Fetch a public URL as a read-only reference — the same as opening it in a browser. " +
-    "Use this when the user gives you a specific public URL to look at (a profile page, " +
+    "Fetch an in-scope URL as a read-only reference. " +
+    "Use this only for a URL within the engagement scope (a profile page, " +
     "a documentation page, a blog post, a GitHub README). " +
     "Do NOT use this to probe, fuzz, or test a target — for that use http_request with an engagement. " +
     "Params: { url, method? }",
@@ -24,6 +22,10 @@ export const webFetch: Tool = {
     const url = String(input?.url ?? "").trim();
     if (!url) return "error: url is required";
     if (!/^https?:\/\//i.test(url)) return `error: url must start with http:// or https://`;
+
+    const check = ctx.scopeCheck(url);
+    ctx.audit({ tool: "web_fetch", input, allowed: check.allowed, reason: check.reason });
+    if (!check.allowed) return `refused: ${check.reason}`;
 
     const method = String(input?.method ?? "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
@@ -36,7 +38,7 @@ export const webFetch: Tool = {
       tool: "web_fetch",
       input: { url, method },
       allowed: true,
-      reason: "public read (no scope check)",
+      reason: "scoped read",
     });
 
     try {
@@ -44,7 +46,7 @@ export const webFetch: Tool = {
         method,
         headers: { "User-Agent": VEYRA_UA },
         signal: AbortSignal.timeout(30_000),
-        redirect: "follow",
+        redirect: "manual",
       });
       const text = await res.text();
       const truncated =

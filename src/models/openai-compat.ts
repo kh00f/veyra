@@ -53,6 +53,7 @@ export async function callOpenAICompat(
         Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: AbortSignal.timeout(120_000),
     });
   } catch (e: any) {

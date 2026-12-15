@@ -95,7 +95,7 @@ VEYRA does not invoke the CLI agent loop, tools, target requests or scans throug
 
 ## Agent worker work in progress
 
-The planned deployment uses Docker and OpenRouter. The [worker prototype](agent-worker/README.md) exercises the unchanged CLI loop with tools disabled and a separately mediated provider request. It is **not connected to the portal**, has not been tested in Docker, and cannot scan. No OpenRouter credential is configured by this repository; keep future credentials in server-side secrets, never in browser code or chat.
+The planned deployment uses Docker and OpenRouter. The [worker prototype](agent-worker/README.md) exercises the CLI loop with tools disabled and a separately mediated provider request. It is **not connected to the portal**, has not been tested in Docker, and cannot scan. No OpenRouter credential is configured by this repository; keep future credentials in server-side secrets, never in browser code or chat.
 
 ## Read-only CLI skill suggestions
 
@@ -103,7 +103,7 @@ In Agent workspace, a signed-in client can select an active, attested engagement
 
 The request requires CSRF protection and an engagement in the caller's tenant; an audit event records the actor and matched skill ID, not the task text. Do not put credentials or secrets in the task. The task remains in the browser until cleared or signed out. Restrict who can edit the disk-based skill files and deploy the repository's `src/skills/loader.ts` and `skills/` alongside `web/`; if they or Node's type stripping are unavailable, suggestions fail closed. This endpoint currently has no dedicated per-user rate limit; add one before production exposure.
 
-A regression test imports the actual CLI agent loop in a child process with an inert tool and fully stubbed provider to demonstrate why the direct loop is not yet safe to expose. It verifies that an unplanned tool call currently bypasses the plan callback. No CLI source was modified.
+The local CLI loop now asks for approval of each unsafe or scope-required invocation, including its exact input, and refuses these calls when no interactive callback exists. A regression test uses an inert tool and stubbed provider. This is not an isolation boundary: subprocess expansion, DNS, redirects and other egress still require independent controls, so web execution remains disabled. Action inputs may be displayed and written to the local audit log; do not put secrets in tool arguments.
 
 ## Manual plan reviews
 
@@ -156,3 +156,7 @@ The operations feed and Veyra FAQ are illustrative and scripted; they are not co
 ## Optional browser regression
 
 The chat browser test is skipped by default. To run it, install `playwright-core` without saving it, provide a trusted Chromium executable in `VEYRA_TEST_BROWSER`, and run `node --test test/chat-browser.test.mjs` from `web/`. It uses mocked APIs and does not contact OpenRouter.
+
+### CLI compatibility work in progress
+
+Direct Anthropic and DeepSeek provider adapters have been added to the CLI and tested with stubbed provider responses, not live services. The requested authenticated website download and automatic configuration are not yet implemented. Web execution remains disabled; the CLI approval change does not contain external programs or guarantee network scope.
