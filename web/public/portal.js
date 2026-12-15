@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
   const message = $('#message'), notice = $('#auth-notice');
-  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0, assistantPending = false, assistantProviderRevision = null, providerReadSequence = 0;
+  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0, assistantPending = false, assistantProviderRevision = null, providerReadSequence = 0, cliExportRevision = null;
   // Only preview responses include this per-tab, test-data-only fallback. It
   // avoids third-party cookie restrictions; production uses HttpOnly cookies.
   const previewStorageKey='veyra-preview-session';
@@ -36,9 +36,21 @@
     if (!response.ok) { if (response.status === 401 && path !== '/api/auth/login') setPreviewSession(null); const error = new Error(result.error || 'Request failed.'); error.status=response.status; throw error; }
     return result;
   }
+  async function downloadCliPackage(data) {
+    const headers={'content-type':'application/json','x-csrf-token':previewSession ? previewSession.csrf : cookie('__Host-veyra_csrf')};
+    if(previewSession)headers['x-veyra-preview-session']=previewSession.token;
+    const requestEpoch=epoch;
+    const response=await fetch('/api/client/cli-download',{method:'POST',headers,credentials:'same-origin',body:JSON.stringify(data)});
+    if(requestEpoch!==epoch){const error=new Error('Request cancelled.');error.cancelled=true;throw error;}
+    if(!response.ok){let result={};try{result=await response.json();}catch{}const error=new Error(result.error||'CLI download failed.');error.status=response.status;throw error;}
+    if(!(response.headers.get('content-type')||'').toLowerCase().startsWith('application/gzip'))throw new Error('The server returned an invalid CLI download.');
+    const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=objectUrl;link.download='veyra-cli.tar.gz';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),5000);
+    link.href=objectUrl;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),5000);
+  }
   function clearWorkspace() {
     ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
-    providerReadSequence++;clearAssistant();assistantProviderRevision=null;$('#chat-provider-name').textContent='Loading account provider…';$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
+    providerReadSequence++;clearAssistant();assistantProviderRevision=null;cliExportRevision=null;$('#chat-provider-name').textContent='Loading account provider…';$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
     ['client-detail-title','staff-detail-title','user-email','user-role'].forEach(id => { document.getElementById(id).textContent = ''; });
@@ -404,6 +416,14 @@
     $('#client-provider-badge').textContent=settings.configured?(settings.usable?'CONNECTED':'UNAVAILABLE'):'NOT CONNECTED';
     $('#client-provider-status').textContent=!settings.encryptionReady?'Server encryption is not configured.':settings.configured?`${settings.provider} · ${settings.model} · ${settings.ownership==='owner'?'Provided by your administrator':'Your own key'}${settings.usable?'':' · key unavailable'} · ${user.email}`:`No key connected. Signed in as ${user.email}. Configure your own provider below or ask an administrator to assign a key to this exact account.`;
     $('#client-provider-disconnect').hidden=!settings.configured;
+    const downloadForm=$('#cli-download-form'),downloadStatus=$('#cli-download-status');
+    cliExportRevision=settings.configured&&settings.usable&&settings.ownership==='client'&&typeof settings.revision==='string'?settings.revision:null;
+    downloadForm.hidden=!cliExportRevision;
+    if(cliExportRevision)downloadStatus.textContent='A personal CLI package can be generated with this provider and model. Export requires your current password.';
+    else if(settings.ownership==='owner'&&settings.configured)downloadStatus.textContent='Your administrator-provided key cannot be exported. Disconnect it and configure your own provider key to create a personal CLI package.';
+    else if(!settings.encryptionReady)downloadStatus.textContent='Server encryption is unavailable; a secure configured CLI package cannot be created.';
+    else if(!settings.configured)downloadStatus.textContent='Connect a provider key you own to enable a configured CLI download.';
+    else downloadStatus.textContent='The provider key is not currently usable; contact your administrator or reconfigure your own provider.';
   }
   async function loadClientProvider() {
     const providerRead=++providerReadSequence;
@@ -428,6 +448,16 @@
   $('#client-provider-disconnect').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),password=form.elements.password.value;form.elements.password.value='';
     submit(button,async()=>{if(!confirm('Disconnect this key from VEYRA? The key remains valid at its provider until revoked there.'))return;await api('/api/client/provider-settings',{method:'POST',data:{action:'disconnect',password}});providerReadSequence++;await loadClientProvider();showMessage('Key disconnected from VEYRA. Revoke it at the provider if needed.',true);});
+  });
+  $('#cli-download-form').addEventListener('submit',event=>{
+    event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),password=form.elements.password.value,providerRevision=cliExportRevision;
+    form.elements.password.value='';
+    submit(button,async()=>{
+      if(!form.elements.confirmExport.checked)throw new Error('Confirm that you understand how the downloaded provider key must be protected.');
+      if(!providerRevision)throw new Error('Refresh your provider settings before downloading the CLI.');
+      await downloadCliPackage({password,providerRevision,confirmed:true});
+      form.reset();showMessage('Configured CLI package downloaded. Keep the archive and installed provider key private.',true);
+    });
   });
   async function loadProviderSettings() {
     const {settings}=await api('/api/staff/provider-settings');

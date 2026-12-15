@@ -7,6 +7,7 @@ import { prepareStructuredPlan, structuredStatus, structuredJoins } from './stru
 import { validModel, validProviderKey, masterKeyReady, encryptProviderKey, decryptProviderKey, providerStatus } from './provider-settings.mjs';
 import { brokerClientProvider } from './direct-provider-broker.mjs';
 import { validateProvider,sealClientKey,openClientKey,fingerprintClientKey,clientProviderStatus } from './client-providers.mjs';
+import { buildClientCliArchive } from './cli-package.mjs';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -245,6 +246,33 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
             await event(db,actor.id,`client_provider.${input.action}`,actor.tenant_id,actor.id,input.action==='configure'?{provider:input.provider,model:input.model}:null);
             return clientProviderStatus((await db.query('SELECT * FROM client_provider_settings WHERE user_id=$1',[actor.id])).rows[0],providerSettingsKey);
           });reply(res,200,{settings});return true;
+        }
+        if (path === '/api/client/cli-download' && req.method === 'POST') {
+          const input=await body(req,4096);
+          if(Object.keys(input).some(key=>!['password','providerRevision','confirmed'].includes(key)) || typeof input.password!=='string' || input.password.length>256 || typeof input.providerRevision!=='string' || !UUID.test(input.providerRevision) || input.confirmed!==true) fail(400,'Confirm the provider-key export and enter your current password.');
+          const attempts=await ops.transaction(async db=>hitLimit(db,`cli-export:${actor.id}`));
+          if(attempts>5)fail(429,'Too many download attempts. Try again later.');
+          const credential=await ops.transaction(async db=>(await db.query('SELECT password_hash FROM web_credentials WHERE user_id=$1',[actor.id])).rows[0]);
+          if(!credential || !await verifyPassword(input.password,credential.password_hash))fail(400,'Current password is incorrect.');
+          if(!masterKeyReady(providerSettingsKey))fail(503,'Provider encryption is not configured.');
+          const packageData=await ops.transaction(async db=>{
+            const tenant=(await db.query("SELECT id FROM tenants WHERE id=$1 AND status='active' FOR SHARE",[actor.tenant_id])).rows[0];
+            const account=(await db.query("SELECT id FROM users WHERE id=$1 AND tenant_id=$2 AND role='client' AND status='active' FOR UPDATE",[actor.id,actor.tenant_id])).rows[0];
+            const currentCredential=(await db.query('SELECT user_id FROM web_credentials WHERE user_id=$1 AND password_hash=$2 FOR SHARE',[actor.id,credential.password_hash])).rows[0];
+            const currentSession=(await db.query('SELECT user_id FROM web_sessions WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>now() FOR SHARE',[hash(sessionCredential(req).token),actor.id])).rows[0];
+            if(!tenant||!account||!currentCredential||!currentSession)fail(409,'Account or session changed. Please sign in again.');
+            const provider=(await db.query('SELECT * FROM client_provider_settings WHERE user_id=$1 AND tenant_id=$2 FOR SHARE',[actor.id,actor.tenant_id])).rows[0];
+            if(!provider?.key_envelope)fail(409,'Configure a provider key in your account before downloading the CLI.');
+            if(provider.ownership!=='client')fail(409,'Administrator-provided keys cannot be exported. Configure a client-owned key first.');
+            if(provider.revision!==input.providerRevision)fail(409,'Provider settings changed. Refresh the page and try again.');
+            if(!validModel(provider.model))fail(503,'Your provider configuration is invalid.');
+            let apiKey;try{apiKey=openClientKey(provider.key_envelope,providerSettingsKey,actor.tenant_id,actor.id,provider.provider);}catch{fail(503,'Your provider key is unavailable.');}
+            const result=await buildClientCliArchive({provider:provider.provider,model:provider.model,apiKey});
+            await event(db,actor.id,'client_cli.package_generated',actor.tenant_id,actor.id,{provider:provider.provider,model:provider.model,cliVersion:result.version,keyExportAcknowledged:true});
+            return result;
+          });
+          res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':`attachment; filename="veyra-cli-${packageData.version}.tar.gz"`,'Content-Length':packageData.archive.length,'Cache-Control':'no-store, private','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
+          res.end(packageData.archive);return true;
         }
         if (path === '/api/client/assistant' && req.method === 'POST') {
           const input=await body(req,65536),eid=uuid(input.engagementId),messages=input.messages;

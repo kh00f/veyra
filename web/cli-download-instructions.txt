@@ -1,0 +1,26 @@
+VEYRA CLI — client-configured download
+
+Requirements: macOS or Linux, Node.js 22 or newer, and npm.
+
+1. Extract this archive.
+2. Open a terminal in the extracted veyra-cli directory.
+3. Run: ./install.sh
+4. Run: veyra-client version
+5. Run: veyra-client doctor
+
+The installer creates ~/.local/share/veyra-client and links the command into
+~/.local/bin. It does not overwrite an existing installation. Set
+VEYRA_INSTALL_DIR, VEYRA_BIN_DIR, or VEYRA_BIN_NAME to customize these paths.
+
+The .env file contains a base64-encoded copy of the API key you configured for
+your account. Base64 is encoding, not encryption. The installer restricts that
+file to your user account. Do not share the archive or installed .env file;
+delete the downloaded archive after installation. If it is exposed, revoke the
+API key with the provider and configure a replacement in VEYRA.
+
+The website password and session are not included. Owner-provided provider keys
+cannot be exported; configure a client-owned key in the portal first.
+
+This downloads the CLI only; it does not run a scan. On first use, create an
+engagement only for targets you are authorized to test. The local CLI asks for
+approval before unsafe or scope-required actions; it is not a network sandbox.

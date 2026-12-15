@@ -43,6 +43,12 @@ async function login(email,password) {
   const csrf=cookies.find(c=>c.startsWith('__Host-veyra_csrf=')).split(';')[0].split('=')[1];
   return {...result,session:{cookie,csrf},setCookies:cookies};
 }
+async function download(path,{data,session,csrf=true,requestOrigin=origin}={}) {
+  const headers={origin:requestOrigin,'content-type':'application/json'};
+  if(session){headers.cookie=session.cookie;if(csrf)headers['x-csrf-token']=session.csrf;}
+  const response=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(data??{})});
+  return {response,bytes:Buffer.from(await response.arrayBuffer())};
+}
 async function provision(name,email) {
   return call('/api/staff/tenants',{method:'POST',session:admin,data:{name,email,initialPassword:'temporary-password-123',providerModel:'fixture/model',providerKey:`fixture-key-${email}`}});
 }
@@ -201,6 +207,8 @@ test('tool-free web assistant uses configured OpenRouter with tenant, consent an
 test('per-account providers isolate credentials and require password for client control',async()=>{
   const path='/api/client/provider-settings',password='changed-password-456',duplicate='fixture-key-b@example.test';
   let result=await call(path,{session:clientA});assert.equal(result.response.status,200);assert.equal(result.data.settings.ownership,'owner');assert.equal(result.data.settings.provider,'openrouter');assert.ok(!JSON.stringify(result.data).includes('fixture-key'));
+  assert.equal((await call('/api/client/cli-download',{method:'POST',session:clientA,data:{password,providerRevision:result.data.settings.revision,confirmed:true}})).response.status,409);
+  assert.equal((await call('/api/client/cli-download',{method:'POST',session:clientA,csrf:false,data:{password,providerRevision:result.data.settings.revision,confirmed:true}})).response.status,403);
   const list=(await call(`/api/staff/tenants/${tenantA}/users`,{session:admin})).data.users;assert.equal(list.find(x=>x.id===clientAId).ownership,'owner');assert.ok(!JSON.stringify(list).includes('fixture-key'));
   assert.equal((await call(path,{method:'POST',session:clientA,csrf:false,data:{action:'disconnect',password}})).response.status,403);
   assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'disconnect',password:'incorrect'}})).response.status,400);
@@ -214,6 +222,16 @@ test('per-account providers isolate credentials and require password for client 
   assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${clientAId}/provider/disconnect`,{method:'POST',session:admin})).response.status,409);
   assert.equal((await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'anthropic',model:'claude-test',apiKey:duplicate,password}})).response.status,409);
   result=await call(path,{method:'POST',session:clientA,data:{action:'configure',provider:'anthropic',model:'claude-test',apiKey:'own-anthropic-key-123',password}});assert.equal(result.response.status,200);assert.equal(result.data.settings.ownership,'client');assert.equal(result.data.settings.provider,'anthropic');assert.ok(!JSON.stringify(result.data).includes('own-anthropic-key'));
+  const exportPath='/api/client/cli-download',exportData={password,providerRevision:result.data.settings.revision,confirmed:true};
+  assert.equal((await call(exportPath,{method:'POST',session:admin,data:exportData})).response.status,403);
+  assert.equal((await call(exportPath,{method:'POST',session:clientA,data:{...exportData,password:'incorrect'}})).response.status,400);
+  assert.equal((await call(exportPath,{method:'POST',session:clientA,data:{...exportData,providerRevision:'00000000-0000-4000-8000-000000000000'}})).response.status,409);
+  const downloaded=await download(exportPath,{session:clientA,data:exportData});
+  assert.equal(downloaded.response.status,200);assert.equal(downloaded.response.headers.get('content-type'),'application/gzip');assert.equal(downloaded.response.headers.get('cache-control'),'no-store, private');assert.ok(downloaded.response.headers.get('content-disposition').includes('veyra-cli-0.1.0.tar.gz'));
+  const archiveText=(await import('node:zlib')).gunzipSync(downloaded.bytes);
+  assert.ok(archiveText.includes(Buffer.from(Buffer.from('own-anthropic-key-123').toString('base64'))));assert.ok(!archiveText.includes(Buffer.from('own-anthropic-key-123')));
+  await queue;const downloadEvents=(await db.query("SELECT data FROM platform_events WHERE action='client_cli.package_generated'")).rows;
+  assert.equal(downloadEvents.length,1);assert.equal(downloadEvents[0].data.keyExportAcknowledged,true);assert.ok(!JSON.stringify(downloadEvents).includes('own-anthropic-key-123'));
   await queue;const row=(await db.query('SELECT key_envelope FROM client_provider_settings WHERE user_id=$1',[clientAId])).rows[0];assert.ok(!row.key_envelope.includes('own-anthropic-key'));
   await db.exec('SET ROLE veyra_runtime');try{await assert.rejects(db.query('SELECT * FROM client_provider_settings'),/permission denied/);}finally{await db.exec('RESET ROLE');}
   await queue;await db.exec('DELETE FROM login_rate_limits');

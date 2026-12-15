@@ -7,6 +7,19 @@ import { ollamaProvider } from "./ollama.ts";
 import { openAICompatProvider } from "./openai-compat.ts";
 import type { CompletionRequest, CompletionResponse, Provider } from "./provider.ts";
 
+function providerApiKey(variable: string, provider: string): string | undefined {
+  const encoded = process.env.VEYRA_PROVIDER_API_KEY_B64;
+  if (encoded === undefined) return process.env[variable];
+  if (process.env.VEYRA_PROVIDER_API_KEY_PROVIDER !== provider || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new Error("The exported provider key configuration is invalid or does not match VEYRA_PROVIDER.");
+  }
+  const key = Buffer.from(encoded, "base64").toString("utf8");
+  if (Buffer.from(key, "utf8").toString("base64") !== encoded || !/^[\x21-\x7e]{8,512}$/.test(key)) {
+    throw new Error("The exported provider key configuration is invalid or does not match VEYRA_PROVIDER.");
+  }
+  return key;
+}
+
 function pickProvider(): { provider: Provider; key: string } {
   const which = process.env.VEYRA_PROVIDER;
   if (!which) {
@@ -18,7 +31,7 @@ function pickProvider(): { provider: Provider; key: string } {
 
   switch (whichNorm) {
     case "groq": {
-      const key = process.env.GROQ_API_KEY;
+      const key = providerApiKey("GROQ_API_KEY", "groq");
       if (!key) throw new Error("GROQ_API_KEY is not set. Get a free key at https://console.groq.com/keys and put it in .env");
       return {
         provider: openAICompatProvider(
@@ -30,7 +43,7 @@ function pickProvider(): { provider: Provider; key: string } {
       };
     }
     case "cerebras": {
-      const key = process.env.CEREBRAS_API_KEY;
+      const key = providerApiKey("CEREBRAS_API_KEY", "cerebras");
       if (!key) throw new Error("CEREBRAS_API_KEY is not set. Get a free key at https://cloud.cerebras.ai/");
       return {
         provider: openAICompatProvider(
@@ -42,7 +55,7 @@ function pickProvider(): { provider: Provider; key: string } {
       };
     }
     case "mistral": {
-      const key = process.env.MISTRAL_API_KEY;
+      const key = providerApiKey("MISTRAL_API_KEY", "mistral");
       if (!key) throw new Error("MISTRAL_API_KEY is not set. Get a free key at https://console.mistral.ai/");
       return {
         provider: openAICompatProvider(
@@ -54,17 +67,17 @@ function pickProvider(): { provider: Provider; key: string } {
       };
     }
     case "anthropic": {
-      const key = process.env.ANTHROPIC_API_KEY;
+      const key = providerApiKey("ANTHROPIC_API_KEY", "anthropic");
       if (!key) throw new Error("ANTHROPIC_API_KEY is not set.");
       return {provider:anthropicProvider(process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5"),key};
     }
     case "deepseek": {
-      const key = process.env.DEEPSEEK_API_KEY;
+      const key = providerApiKey("DEEPSEEK_API_KEY", "deepseek");
       if (!key) throw new Error("DEEPSEEK_API_KEY is not set.");
       return {provider:openAICompatProvider("deepseek","https://api.deepseek.com",process.env.DEEPSEEK_MODEL || "deepseek-chat"),key};
     }
     case "openrouter": {
-      const key = process.env.OPENROUTER_API_KEY;
+      const key = providerApiKey("OPENROUTER_API_KEY", "openrouter");
       if (!key) throw new Error("OPENROUTER_API_KEY is not set. Get one at https://openrouter.ai/keys");
       return {
         provider: openAICompatProvider(
