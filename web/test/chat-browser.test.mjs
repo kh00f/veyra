@@ -68,3 +68,30 @@ test('chat interface: context, failure recovery, stale responses and mobile layo
     await adminPage.getByText('View seats ↗').click();const seatPanel=adminPage.locator('#client-seats');await seatPanel.getByText('client@example.test').waitFor();assert.equal(await seatPanel.getByText('Assign OpenRouter').count(),1);assert.equal(await seatPanel.getByText('Disconnect key').count(),1);await adminPage.close();
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('a delayed older provider response cannot hide a saved key', {skip:!executablePath,timeout:30000},async()=>{
+  const {chromium}=await import('playwright-core');
+  const assets=new Map([['/portal',['../public/portal.html','text/html']],['/portal.css',['../public/portal.css','text/css']],['/portal.js',['../public/portal.js','text/javascript']]]);
+  const server=createServer(async(req,res)=>{const item=assets.get(new URL(req.url,'http://local').pathname);if(!item){res.writeHead(404);return res.end();}res.writeHead(200,{'content-type':item[1]});res.end(await readFile(new URL(item[0],import.meta.url)));});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
+  try{
+    browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage();let gets=0;let current={configured:true,usable:true,encryptionReady:true,provider:'anthropic',model:'claude-test',ownership:'client',revision:'11111111-1111-4111-8111-111111111111'};
+    await page.route('**/api/**',async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;let obj;
+      if(path==='/api/auth/me')obj={user:{email:'race@example.test',role:'client',mustChangePassword:false}};
+      else if(path==='/api/client/dashboard')obj={stats:{active_engagements:0,pending_scopes:0,findings:0,pending_manual:0,pending_structured:0,engagement_statuses:{},finding_severities:{},manual_statuses:{},structured_statuses:{}}};
+      else if(path==='/api/client/provider-settings' && req.method()==='GET'){
+        gets++;if(gets===1){await new Promise(r=>setTimeout(r,1200));obj={settings:{configured:false,encryptionReady:true}};}
+        else obj={settings:current};
+      } else if(path==='/api/client/provider-settings' && req.method()==='POST')obj={settings:{configured:true}};
+      else obj={};
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(obj)});
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}/portal`);await page.locator('[data-view="client-provider"]').click();
+    const form=page.locator('#client-provider-form');await form.locator('[name=provider]').selectOption('anthropic');await form.locator('[name=model]').fill('claude-test');await form.locator('[name=apiKey]').fill('fixture-private-key');await form.locator('[name=password]').fill('fixture-password');await form.locator('button').click();
+    await page.getByText('Your provider settings were saved.',{exact:false}).waitFor();await new Promise(r=>setTimeout(r,1400));
+    assert.match(await page.locator('#client-provider-status').textContent(),/anthropic/);assert.equal(await page.locator('#client-provider-badge').textContent(),'CONNECTED');
+    current={configured:true,usable:true,encryptionReady:true,provider:'openrouter',model:'openrouter/free',ownership:'owner',revision:'22222222-2222-4222-8222-222222222222'};
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('#client-provider-status').getByText('openrouter',{exact:false}).waitFor();await page.close();
+  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

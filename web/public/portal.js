@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const authScreen = $('#auth-screen'), changeScreen = $('#change-screen'), workspace = $('#workspace');
   const message = $('#message'), notice = $('#auth-notice');
-  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0, assistantPending = false, assistantProviderRevision = null;
+  let user = null, currentView = '', epoch = 0, selectedSeatTenant = null, assistantTurns = [], assistantEpoch = 0, assistantPending = false, assistantProviderRevision = null, providerReadSequence = 0;
   // Only preview responses include this per-tab, test-data-only fallback. It
   // avoids third-party cookie restrictions; production uses HttpOnly cookies.
   const previewStorageKey='veyra-preview-session';
@@ -38,7 +38,7 @@
   }
   function clearWorkspace() {
     ['client-engagements','client-detail-content','staff-engagements','staff-detail-content','staff-leads','tenant-list','staff-audit','employee-list','client-seats','agent-engagements','client-plans','staff-plans','client-structured-plans','staff-structured-plans'].forEach(id => document.getElementById(id).replaceChildren());
-    clearAssistant();assistantProviderRevision=null;$('#chat-provider-name').textContent='Loading account provider…';$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
+    providerReadSequence++;clearAssistant();assistantProviderRevision=null;$('#chat-provider-name').textContent='Loading account provider…';$('#assistant-engagement').replaceChildren(new Option('Select an engagement',''));
     selectedSeatTenant=null; $('#client-seats-title').textContent=''; $('#client-seats-panel').hidden=true;
     ['client-detail','staff-detail'].forEach(id => { document.getElementById(id).hidden = true; });
     ['client-detail-title','staff-detail-title','user-email','user-role'].forEach(id => { document.getElementById(id).textContent = ''; });
@@ -159,8 +159,9 @@
     return card;
   }
   async function loadAgentReadiness() {
+    const providerRead=++providerReadSequence;
     const [list,review,structured,provider]=await Promise.all([api('/api/client/engagements'),api('/api/client/manual-plans'),api('/api/client/structured-plans'),api('/api/client/provider-settings')]);
-    applyChatProvider(provider.settings);
+    if(providerRead===providerReadSequence)renderClientProvider(provider.settings);
     const container=$('#agent-engagements'),select=$('#manual-plan-engagement'),plans=$('#client-plans'),assistantSelect=$('#assistant-engagement'),previousAssistant=assistantSelect.value;container.replaceChildren();select.replaceChildren(new Option('Select an engagement',''));$('#structured-plan-engagement').replaceChildren(new Option('Select an engagement',''));$('#skill-engagement').replaceChildren(new Option('Select an engagement',''));assistantSelect.replaceChildren(new Option('Select an engagement',''));plans.replaceChildren();
     const active=list.engagements.filter(eng=>eng.status==='active');
     if(!active.length)empty(container,'No approved engagements in the current list. Submit a scope for staff review to get started.');
@@ -364,11 +365,11 @@
         }),next==='suspended'?'row-button danger':'row-button');const actions=[button];
         if(user.role==='admin' && seat.ownership!=='client') {
           const assign=btn('Assign OpenRouter',()=>{
-            const dialog=make('form','stack');dialog.append(make('p','muted','Assign a unique OpenRouter key to this account. Existing owner-provided keys are replaced.'));
+            const dialog=make('form','stack');dialog.append(make('p','muted',`Assign a unique OpenRouter key to ${seat.email}. Existing owner-provided keys for this account are replaced.`));
             const model=make('input');model.placeholder='Model ID';model.value='openrouter/free';model.required=true;model.maxLength=200;
             const key=make('input');key.type='password';key.placeholder='Unique OpenRouter API key';key.autocomplete='off';key.required=true;key.maxLength=512;
             const save=make('button','outline','Save provider');save.type='submit';dialog.append(model,key,save);
-            dialog.addEventListener('submit',event=>{event.preventDefault();const providerKey=key.value,providerModel=model.value;key.value='';submit(save,async()=>{await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/provider`,{method:'POST',data:{providerKey,providerModel}});await loadClientSeats(tenant);showMessage('Account provider updated.',true);});});
+            dialog.addEventListener('submit',event=>{event.preventDefault();const providerKey=key.value,providerModel=model.value;key.value='';submit(save,async()=>{await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/provider`,{method:'POST',data:{providerKey,providerModel}});await loadClientSeats(tenant);showMessage(`Provider saved for ${seat.email}.`,true);});});
             container.append(dialog);key.focus();
           });actions.push(assign);
           if(seat.provider_configured){const disconnect=btn('Disconnect key',()=>submit(disconnect,async()=>{if(!confirm('Disconnect this owner-provided key from VEYRA? It will remain valid at OpenRouter.'))return;await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/provider/disconnect`,{method:'POST'});await loadClientSeats(tenant);showMessage('Owner key disconnected.',true);}));actions.push(disconnect);}
@@ -398,24 +399,35 @@
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
     submit(button,async()=>{await api('/api/staff/employees',{method:'POST',data:{email:data.get('email'),initialPassword:data.get('initialPassword')}});form.reset();await loadEmployees();showMessage('Employee provisioned. Share the temporary password securely.',true);});
   });
-  async function loadClientProvider() {
-    const {settings}=await api('/api/client/provider-settings');
+  function renderClientProvider(settings) {
     applyChatProvider(settings);
     $('#client-provider-badge').textContent=settings.configured?(settings.usable?'CONNECTED':'UNAVAILABLE'):'NOT CONNECTED';
-    $('#client-provider-status').textContent=!settings.encryptionReady?'Server encryption is not configured.':settings.configured?`${settings.provider} · ${settings.model} · ${settings.ownership==='owner'?'Provided by your administrator':'Your own key'}${settings.usable?'':' · key unavailable'}`:'No key connected. Configure your own provider below or ask an administrator if you have not disconnected an owner-provided key.';
+    $('#client-provider-status').textContent=!settings.encryptionReady?'Server encryption is not configured.':settings.configured?`${settings.provider} · ${settings.model} · ${settings.ownership==='owner'?'Provided by your administrator':'Your own key'}${settings.usable?'':' · key unavailable'} · ${user.email}`:`No key connected. Signed in as ${user.email}. Configure your own provider below or ask an administrator to assign a key to this exact account.`;
     $('#client-provider-disconnect').hidden=!settings.configured;
   }
+  async function loadClientProvider() {
+    const providerRead=++providerReadSequence;
+    const {settings}=await api('/api/client/provider-settings');
+    if(providerRead===providerReadSequence)renderClientProvider(settings);
+  }
+  // The owner may update this account in another browser. Refresh when the
+  // client returns to the tab; a newer request always wins over an older one.
+  window.addEventListener('focus',()=>{
+    if(!user || user.role!=='client')return;
+    if(currentView==='client-provider')loadClientProvider().catch(errorText);
+    else if(currentView==='client-agent')loadClientProvider().catch(errorText);
+  });
   $('#client-provider-form').elements.provider.addEventListener('change',event=>{
     $('#client-provider-form').elements.model.value={openrouter:'openrouter/free',anthropic:'claude-sonnet-4-5',deepseek:'deepseek-chat'}[event.target.value];
   });
   $('#client-provider-form').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),data=new FormData(form);
     form.elements.apiKey.value='';form.elements.password.value='';
-    submit(button,async()=>{await api('/api/client/provider-settings',{method:'POST',data:{action:'configure',provider:data.get('provider'),model:data.get('model'),apiKey:data.get('apiKey'),password:data.get('password')}});await loadClientProvider();showMessage('Your provider settings were saved. Key validity has not been tested.',true);});
+    submit(button,async()=>{await api('/api/client/provider-settings',{method:'POST',data:{action:'configure',provider:data.get('provider'),model:data.get('model'),apiKey:data.get('apiKey'),password:data.get('password')}});providerReadSequence++;await loadClientProvider();showMessage('Your provider settings were saved. Key validity has not been tested.',true);});
   });
   $('#client-provider-disconnect').addEventListener('submit',event=>{
     event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),password=form.elements.password.value;form.elements.password.value='';
-    submit(button,async()=>{if(!confirm('Disconnect this key from VEYRA? The key remains valid at its provider until revoked there.'))return;await api('/api/client/provider-settings',{method:'POST',data:{action:'disconnect',password}});await loadClientProvider();showMessage('Key disconnected from VEYRA. Revoke it at the provider if needed.',true);});
+    submit(button,async()=>{if(!confirm('Disconnect this key from VEYRA? The key remains valid at its provider until revoked there.'))return;await api('/api/client/provider-settings',{method:'POST',data:{action:'disconnect',password}});providerReadSequence++;await loadClientProvider();showMessage('Key disconnected from VEYRA. Revoke it at the provider if needed.',true);});
   });
   async function loadProviderSettings() {
     const {settings}=await api('/api/staff/provider-settings');

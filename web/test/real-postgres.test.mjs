@@ -31,7 +31,8 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     await admin.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
     await admin.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(password)]);
     server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,origin=base.replace('127.0.0.1','localhost');
-    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin,providerSettingsKey:'b'.repeat(64),providerFetch:async()=>new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'Fixture response, no scan.'}}]}),{status:200})});server.on('request',async(req,res)=>{if(!await handler(req,res)){res.writeHead(404);res.end();}});
+    const handler=createPlatformHandler({tenantPool,opsPool,appOrigin:origin,providerSettingsKey:'b'.repeat(64),providerFetch:async()=>new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'Fixture response, no scan.'}}]}),{status:200})});const portalAssets=new Map([['/portal',['../public/portal.html','text/html']],['/portal.js',['../public/portal.js','text/javascript']],['/portal.css',['../public/portal.css','text/css']]]);
+    server.on('request',async(req,res)=>{if(await handler(req,res))return;const asset=portalAssets.get(new URL(req.url,'http://local').pathname);if(asset){res.writeHead(200,{'content-type':asset[1]});res.end(await readFile(new URL(asset[0],import.meta.url)));return;}res.writeHead(404);res.end();});
     async function call(path,{method='GET',data,session}={}) {
       const headers={origin};if(method==='POST')headers['content-type']='application/json';
       if(session){headers.cookie=session.cookie;headers['x-csrf-token']=session.csrf;}
@@ -61,6 +62,22 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const own=await call(providerPath,{method:'POST',session:a,data:{action:'configure',provider:'deepseek',model:'deepseek-chat',apiKey:'own-deepseek-fixture',password:'personal-password-456'}});assert.equal(own.status,200);assert.equal(own.data.settings.ownership,'client');
     const direct=await call('/api/client/assistant',{method:'POST',session:a,data:{engagementId:eid,messages:[{role:'user',content:'second fixture'}],consent:true,providerRevision:own.data.settings.revision}});assert.equal(direct.status,200);
     await assert.rejects(tenantPool.query('SELECT * FROM client_provider_settings'),/permission denied/);
+    if(process.env.VEYRA_TEST_BROWSER){
+      const third=await call('/api/staff/tenants',{method:'POST',session:staff,data:{name:'Browser provider test',email:'browser@example.test',initialPassword:'temporary-password-123',providerModel:'openrouter/free',providerKey:'browser-owner-key-first'}});assert.equal(third.status,201);
+      await client('browser@example.test');
+      const {chromium}=await import('playwright-core');const browser=await chromium.launch({executablePath:process.env.VEYRA_TEST_BROWSER,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+      try{
+        const page=await browser.newPage();page.on('dialog',dialog=>dialog.accept());
+        await page.goto(origin+'/portal');await page.locator('#login-form [name=email]').fill('browser@example.test');await page.locator('#login-form [name=password]').fill('personal-password-456');await page.locator('#login-form button[type=submit]').click();
+        await page.locator('[data-view="client-provider"]').click();await page.locator('#client-provider-status').getByText('openrouter/free',{exact:false}).waitFor();
+        const switched=await call(`/api/staff/tenants/${third.data.tenant.id}/users/${third.data.tenant.userId}/provider`,{method:'POST',session:staff,data:{providerModel:'fixture/updated',providerKey:'browser-owner-key-second'}});assert.equal(switched.status,200);
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('#client-provider-status').getByText('fixture/updated',{exact:false}).waitFor();
+        await page.locator('#client-provider-disconnect [name=password]').fill('personal-password-456');await page.locator('#client-provider-disconnect button').click();await page.locator('#client-provider-status').getByText('No key connected.',{exact:false}).waitFor();
+        const form=page.locator('#client-provider-form');await form.locator('[name=provider]').selectOption('deepseek');await form.locator('[name=apiKey]').fill('browser-own-deepseek-key');await form.locator('[name=password]').fill('personal-password-456');await form.locator('button').click();await page.locator('#client-provider-status').getByText('deepseek-chat',{exact:false}).waitFor();
+        await page.reload();await page.locator('[data-view="client-provider"]').click();await page.locator('#client-provider-status').getByText('deepseek-chat',{exact:false}).waitFor();assert.equal(await page.locator('#client-provider-badge').textContent(),'CONNECTED');
+        assert.equal((await call(`/api/staff/tenants/${third.data.tenant.id}/users/${third.data.tenant.userId}/provider`,{method:'POST',session:staff,data:{providerModel:'openrouter/free',providerKey:'override-browser-own'}})).status,409);
+      }finally{await browser.close();}
+    }
     const skill=await call('/api/client/skill-suggestions',{method:'POST',session:a,data:{engagementId:eid,task:'identify technology'}});assert.equal(skill.status,200);assert.equal(skill.data.suggestion.id,'recon/tech-fingerprinting');assert.equal((await call('/api/client/skill-suggestions',{method:'POST',session:b,data:{engagementId:eid,task:'identify technology'}})).status,400);
     const plan=await call('/api/client/manual-plans',{method:'POST',session:a,data:{engagementId:eid,intent:'Discuss scope',actions:'Proposed steps only'}});assert.equal(plan.status,201);
     assert.equal((await call('/api/client/manual-plans',{session:b})).data.plans.length,0);
