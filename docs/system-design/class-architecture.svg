@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1310" viewBox="0 0 1800 1310">
+<defs><marker id="arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#8091A7"/></marker><marker id="arrowTeal" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#168F8A"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#26384D" flood-opacity=".08"/></filter></defs>
+<rect width="100%" height="100%" fill="#F3F6FA"/>
+<text x="64" y="48" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">VEYRA / SYSTEM DESIGN</text>
+<text x="64" y="102" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="38" font-weight="700">Class / component architecture</text>
+<text x="64" y="136" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="17">Major runtime services, their responsibilities, and the data models they coordinate.</text>
+<line x1="64" y1="162" x2="1736" y2="162" stroke="#DDE5EE" stroke-width="1.5"/>
+<rect x="55" y="190" width="790" height="790" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="55" y="190" width="790" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M55 220 v-12 q0-18 18-18 h754 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="55" y="190" width="5" height="48" rx="2.5" fill="#7959C7"/>
+<text x="75" y="221" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">LOCAL CLI RUNTIME</text>
+<text x="827" y="220" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="600" text-anchor="end">LOCAL FILES</text>
+<rect x="875" y="190" width="870" height="790" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="875" y="190" width="870" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M875 220 v-12 q0-18 18-18 h834 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="875" y="190" width="5" height="48" rx="2.5" fill="#4375D3"/>
+<text x="895" y="221" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">WEB PORTAL RUNTIME</text>
+<text x="1727" y="220" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="600" text-anchor="end">SERVER + BROWSER</text>
+<rect x="85" y="260" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="85" y="260" width="300" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="85" y="283" width="300" height="11" fill="#7959C7"/>
+<text x="99" y="283" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">CLI entrypoint</text>
+<text x="99" y="318" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Interactive REPL / commands</text>
+<text x="99" y="339" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Reads local .env and engagement</text>
+<rect x="490" y="260" width="315" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="490" y="260" width="315" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="490" y="283" width="315" height="11" fill="#7959C7"/>
+<text x="504" y="283" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">AgentLoop</text>
+<text x="504" y="318" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Routes task to skill + model</text>
+<text x="504" y="339" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Requests per-action approval</text>
+<rect x="85" y="440" width="300" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="85" y="440" width="300" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="85" y="463" width="300" height="11" fill="#7959C7"/>
+<text x="99" y="463" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">ToolRegistry</text>
+<text x="99" y="498" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">register(tool) / getTool(name)</text>
+<text x="99" y="519" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Lists registered local tools</text>
+<rect x="490" y="440" width="315" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="490" y="440" width="315" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="490" y="463" width="315" height="11" fill="#7959C7"/>
+<text x="504" y="463" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">ScopeGuard + Approval</text>
+<text x="504" y="498" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">checkScope(target)</text>
+<text x="504" y="519" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Human confirms each action</text>
+<rect x="85" y="650" width="300" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="85" y="650" width="300" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="85" y="673" width="300" height="11" fill="#7959C7"/>
+<text x="99" y="673" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">FindingsStore + LocalAudit</text>
+<text x="99" y="708" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Create / update findings</text>
+<text x="99" y="729" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Append local audit events</text>
+<rect x="490" y="650" width="315" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="490" y="650" width="315" height="34" rx="12" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="490" y="673" width="315" height="11" fill="#7959C7"/>
+<text x="504" y="673" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">ProviderRouter</text>
+<text x="504" y="708" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">OpenAI-compatible / Anthropic</text>
+<text x="504" y="729" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Ollama adapters</text>
+<rect x="910" y="260" width="350" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="910" y="260" width="350" height="34" rx="12" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="910" y="283" width="350" height="11" fill="#4375D3"/>
+<text x="924" y="283" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">PortalServer</text>
+<text x="924" y="318" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Static portal + HTTP entrypoint</text>
+<text x="924" y="339" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Origin / security headers</text>
+<rect x="1300" y="260" width="400" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1300" y="260" width="400" height="34" rx="12" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="1300" y="283" width="400" height="11" fill="#4375D3"/>
+<text x="1314" y="283" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">PlatformAPI</text>
+<text x="1314" y="318" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Auth, CSRF, role checks</text>
+<text x="1314" y="339" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Client + staff route handlers</text>
+<rect x="910" y="440" width="350" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="910" y="440" width="350" height="34" rx="12" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="910" y="463" width="350" height="11" fill="#168F8A"/>
+<text x="924" y="463" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">PasswordService</text>
+<text x="924" y="498" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">scrypt password hashes</text>
+<text x="924" y="519" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Sessions + forced password change</text>
+<rect x="1300" y="440" width="400" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1300" y="440" width="400" height="34" rx="12" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="1300" y="463" width="400" height="11" fill="#168F8A"/>
+<text x="1314" y="463" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">OpsStore</text>
+<text x="1314" y="498" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Privileged server-only transaction</text>
+<text x="1314" y="519" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Admin, auth, provider, audit data</text>
+<rect x="910" y="650" width="350" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="910" y="650" width="350" height="34" rx="12" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="910" y="673" width="350" height="11" fill="#4375D3"/>
+<text x="924" y="673" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">TenantRepository</text>
+<text x="924" y="708" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Tenant-scoped queries</text>
+<text x="924" y="729" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Engagements / findings / plans</text>
+<rect x="1300" y="650" width="400" height="138" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1300" y="650" width="400" height="34" rx="12" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="1300" y="673" width="400" height="11" fill="#4375D3"/>
+<text x="1314" y="673" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">ClientProviderService</text>
+<text x="1314" y="708" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Encrypted per-seat key</text>
+<text x="1314" y="729" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Tool-free chat + CLI archive</text>
+<rect x="55" y="1020" width="1690" height="220" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="55" y="1020" width="1690" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M55 1050 v-12 q0-18 18-18 h1654 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="55" y="1020" width="5" height="48" rx="2.5" fill="#C78228"/>
+<text x="75" y="1051" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">DOMAIN + EXTERNAL SYSTEMS</text>
+<rect x="85" y="1085" width="280" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="85" y="1085" width="280" height="34" rx="12" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="85" y="1108" width="280" height="11" fill="#C78228"/>
+<text x="99" y="1108" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">Account domain</text>
+<text x="99" y="1143" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Tenant · User · Credential</text>
+<text x="99" y="1164" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">WebSession</text>
+<rect x="395" y="1085" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="395" y="1085" width="300" height="34" rx="12" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="395" y="1108" width="300" height="11" fill="#C78228"/>
+<text x="409" y="1108" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">Engagement domain</text>
+<text x="409" y="1143" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Engagement · Finding</text>
+<text x="409" y="1164" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">AuditEvent · PlanRequest</text>
+<rect x="725" y="1085" width="300" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="725" y="1085" width="300" height="34" rx="12" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="725" y="1108" width="300" height="11" fill="#C78228"/>
+<text x="739" y="1108" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="739" y="1143" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">RLS tenant role</text>
+<text x="739" y="1164" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Ops BYPASSRLS role</text>
+<rect x="1055" y="1085" width="290" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1055" y="1085" width="290" height="34" rx="12" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="1055" y="1108" width="290" height="11" fill="#C78228"/>
+<text x="1069" y="1108" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">Provider APIs</text>
+<text x="1069" y="1143" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">OpenRouter · Anthropic</text>
+<text x="1069" y="1164" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">DeepSeek · Ollama</text>
+<rect x="1375" y="1085" width="325" height="120" rx="12" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1375" y="1085" width="325" height="34" rx="12" fill="#C45C68" stroke="none" stroke-width="0"/>
+<rect x="1375" y="1108" width="325" height="11" fill="#C45C68"/>
+<text x="1389" y="1108" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">Safety boundary</text>
+<text x="1389" y="1143" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Web tool execution disabled</text>
+<text x="1389" y="1164" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">CLI is separate local execution</text>
+<path d="M385 320 L490 320" fill="none" stroke="#7959C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M385 500 L490 500" fill="none" stroke="#7959C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M385 710 L490 710" fill="none" stroke="#7959C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M805 500 L490 500" fill="none" stroke="#7959C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1260 320 L1300 320" fill="none" stroke="#4375D3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1500 380 L1085 440" fill="none" stroke="#168F8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1500 380 L1500 440" fill="none" stroke="#168F8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1085 578 L1085 650" fill="none" stroke="#4375D3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1500 578 L1500 650" fill="none" stroke="#4375D3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1085 788 L1085 1085" fill="none" stroke="#C78228" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1500 788 L870 1085" fill="none" stroke="#C78228" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M640 788 L540 1085" fill="none" stroke="#C78228" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M870 1145 L725 1145" fill="none" stroke="#C78228" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1500 788 L1200 1085" fill="none" stroke="#C78228" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="85" y="1005" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="400" text-anchor="start">CLI runtime reads/writes local engagement and finding files; it does not call the web portal.</text>
+</svg>

@@ -1,0 +1,375 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2300" height="1740" viewBox="0 0 2300 1740">
+<defs><marker id="arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#8091A7"/></marker><marker id="arrowTeal" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#168F8A"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#26384D" flood-opacity=".08"/></filter></defs>
+<rect width="100%" height="100%" fill="#F3F6FA"/>
+<text x="64" y="48" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">VEYRA / SYSTEM DESIGN</text>
+<text x="64" y="102" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="38" font-weight="700">Database ERD</text>
+<text x="64" y="136" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="17">PostgreSQL persistence model: account security, tenant records, reviews, provider configuration, and audit.</text>
+<line x1="64" y1="162" x2="2236" y2="162" stroke="#DDE5EE" stroke-width="1.5"/>
+<rect x="45" y="190" width="690" height="400" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="45" y="190" width="690" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M45 220 v-12 q0-18 18-18 h654 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="45" y="190" width="5" height="48" rx="2.5" fill="#4375D3"/>
+<text x="65" y="221" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">IDENTITY + TENANCY</text>
+<rect x="770" y="190" width="720" height="400" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="770" y="190" width="720" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M770 220 v-12 q0-18 18-18 h684 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="770" y="190" width="5" height="48" rx="2.5" fill="#168F8A"/>
+<text x="790" y="221" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">ENGAGEMENT + EVIDENCE</text>
+<rect x="1525" y="190" width="730" height="400" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1525" y="190" width="730" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M1525 220 v-12 q0-18 18-18 h694 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="1525" y="190" width="5" height="48" rx="2.5" fill="#7959C7"/>
+<text x="1545" y="221" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">PLATFORM + PROVIDERS</text>
+<rect x="45" y="625" width="1080" height="455" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="45" y="625" width="1080" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M45 655 v-12 q0-18 18-18 h1044 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="45" y="625" width="5" height="48" rx="2.5" fill="#C78228"/>
+<text x="65" y="656" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">REVIEW RECORDS</text>
+<rect x="1160" y="625" width="1095" height="455" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1160" y="625" width="1095" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M1160 655 v-12 q0-18 18-18 h1059 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="1160" y="625" width="5" height="48" rx="2.5" fill="#C45C68"/>
+<text x="1180" y="656" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">EXECUTION SHAPES + INTAKE</text>
+<rect x="45" y="1115" width="2210" height="500" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="45" y="1115" width="2210" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M45 1145 v-12 q0-18 18-18 h2174 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="45" y="1115" width="5" height="48" rx="2.5" fill="#168F8A"/>
+<text x="65" y="1146" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">RELATIONSHIPS / INTEGRITY</text>
+<rect x="65" y="250" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="250" width="205" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="65" y="270" width="205" height="11" fill="#4375D3"/>
+<text x="77" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">tenants</text>
+<text x="77" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id</text>
+<text x="77" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">name, status</text>
+<text x="77" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">review_revision</text>
+<rect x="300" y="250" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="300" y="250" width="230" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="300" y="270" width="230" height="11" fill="#4375D3"/>
+<text x="312" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">users</text>
+<text x="312" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="312" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">email, role, status</text>
+<text x="312" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">password_reset_requested_at</text>
+<rect x="555" y="250" width="155" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="555" y="250" width="155" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="555" y="270" width="155" height="11" fill="#4375D3"/>
+<text x="567" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">web_credentials</text>
+<text x="567" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK/FK user_id</text>
+<text x="567" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">password_hash</text>
+<text x="567" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">must_change_password</text>
+<rect x="65" y="390" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="390" width="205" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="65" y="410" width="205" height="11" fill="#4375D3"/>
+<text x="77" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">web_sessions</text>
+<text x="77" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK token_hash</text>
+<text x="77" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK user_id, csrf_hash</text>
+<text x="77" y="483" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">expires_at, revoked_at</text>
+<rect x="300" y="390" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="300" y="390" width="230" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="300" y="410" width="230" height="11" fill="#7959C7"/>
+<text x="312" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">client_provider_settings</text>
+<text x="312" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK/FK user_id · FK tenant_id</text>
+<text x="312" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">provider, model, ownership</text>
+<text x="312" y="483" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">key_envelope, revision</text>
+<rect x="555" y="390" width="155" height="84" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="555" y="390" width="155" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="555" y="410" width="155" height="11" fill="#4375D3"/>
+<text x="567" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">login_rate_limits</text>
+<text x="567" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK bucket_hash</text>
+<text x="567" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">attempts, expires_at</text>
+<rect x="790" y="250" width="225" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="790" y="250" width="225" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="790" y="270" width="225" height="11" fill="#168F8A"/>
+<text x="802" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">engagements</text>
+<text x="802" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="802" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK created_by_user_id</text>
+<text x="802" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">target, status, attestation</text>
+<text x="802" y="364" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">review_revision</text>
+<rect x="1040" y="250" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1040" y="250" width="205" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="1040" y="270" width="205" height="11" fill="#168F8A"/>
+<text x="1052" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">findings</text>
+<text x="1052" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="1052" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="1052" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">title, state, severity</text>
+<rect x="1270" y="250" width="195" height="84" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1270" y="250" width="195" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="1270" y="270" width="195" height="11" fill="#168F8A"/>
+<text x="1282" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">finding_history</text>
+<text x="1282" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK finding_id</text>
+<text x="1282" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">tenant_id, state, at</text>
+<rect x="790" y="410" width="225" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="790" y="410" width="225" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="790" y="430" width="225" height="11" fill="#168F8A"/>
+<text x="802" y="431" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">audit_events</text>
+<text x="802" y="461" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="802" y="482" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="802" y="503" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">kind, data, ts</text>
+<rect x="1545" y="250" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1545" y="250" width="220" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="1545" y="270" width="220" height="11" fill="#7959C7"/>
+<text x="1557" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">platform_events</text>
+<text x="1557" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK actor_user_id</text>
+<text x="1557" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK tenant_id, action</text>
+<text x="1557" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">subject_id, data, ts</text>
+<rect x="1785" y="250" width="200" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1785" y="250" width="200" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="1785" y="270" width="200" height="11" fill="#7959C7"/>
+<text x="1797" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">provider_settings</text>
+<text x="1797" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK singleton</text>
+<text x="1797" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">model, key_envelope</text>
+<text x="1797" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">updated_at</text>
+<rect x="2005" y="250" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="2005" y="250" width="220" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="2005" y="270" width="220" height="11" fill="#7959C7"/>
+<text x="2017" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">leads</text>
+<text x="2017" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id</text>
+<text x="2017" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">company / contact</text>
+<text x="2017" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">authorization, status</text>
+<rect x="65" y="690" width="230" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="690" width="230" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="65" y="710" width="230" height="11" fill="#C78228"/>
+<text x="77" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">manual_plan_requests</text>
+<text x="77" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="77" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id, requested_by</text>
+<text x="77" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">intent, scope_snapshot</text>
+<text x="77" y="804" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">expires_at</text>
+<rect x="320" y="690" width="225" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="320" y="690" width="225" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="320" y="710" width="225" height="11" fill="#C78228"/>
+<text x="332" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">manual_plan_decisions</text>
+<text x="332" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="332" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="332" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">decision, reason</text>
+<rect x="570" y="690" width="250" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="570" y="690" width="250" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="570" y="710" width="250" height="11" fill="#C78228"/>
+<text x="582" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_requests</text>
+<text x="582" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="582" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id, requested_by</text>
+<text x="582" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">action + scope snapshots</text>
+<text x="582" y="804" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">plan_digest, expires_at</text>
+<rect x="845" y="690" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="845" y="690" width="220" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="845" y="710" width="220" height="11" fill="#C78228"/>
+<text x="857" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_decisions</text>
+<text x="857" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="857" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="857" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">decision, reason</text>
+<rect x="65" y="865" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="865" width="230" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="65" y="885" width="230" height="11" fill="#C78228"/>
+<text x="77" y="886" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_revocations</text>
+<text x="77" y="916" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="77" y="937" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="77" y="958" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">reason, created_at</text>
+<rect x="1185" y="690" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1185" y="690" width="230" height="31" rx="10" fill="#C45C68" stroke="none" stroke-width="0"/>
+<rect x="1185" y="710" width="230" height="11" fill="#C45C68"/>
+<text x="1197" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">agent_sessions*</text>
+<text x="1197" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="1197" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="1197" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">started_by_user_id, status</text>
+<rect x="1440" y="690" width="245" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1440" y="690" width="245" height="31" rx="10" fill="#C45C68" stroke="none" stroke-width="0"/>
+<rect x="1440" y="710" width="245" height="11" fill="#C45C68"/>
+<text x="1452" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">plan_approvals*</text>
+<text x="1452" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK agent_session_id</text>
+<text x="1452" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">tenant_id, intent, tools</text>
+<text x="1452" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">targets, status, expires_at</text>
+<rect x="1710" y="690" width="495" height="150" rx="12" fill="#FFF8E9" stroke="#E9D5B2" stroke-width="1.4"/>
+<text x="1730" y="725" fill="#C78228" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">RESET REQUEST STATE</text>
+<text x="1730" y="760" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Stored on users.password_reset_requested_at.</text>
+<text x="1730" y="788" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">No reset token table or email workflow.</text>
+<text x="1730" y="816" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Admin reset also revokes web_sessions.</text>
+<path d="M530 292 L660.0 292 L660.0 292 L790 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="660.0" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">tenant 1 : N</text>
+<path d="M270 292 L285.0 292 L285.0 292 L300 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="285.0" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">tenant 1 : N</text>
+<path d="M530 292 L542.5 292 L542.5 292 L555 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="542.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">user 1 : 1</text>
+<path d="M415 332 L290.0 332 L290.0 390 L165 390" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="290.0" y="324" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">user 1 : N</text>
+<path d="M415 332 L415 390" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="415.0" y="324" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">user 1 : 0..1</text>
+<path d="M1015 292 L1027.5 292 L1027.5 292 L1040 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1027.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : N</text>
+<path d="M1245 292 L1257.5 292 L1257.5 292 L1270 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1257.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : N</text>
+<path d="M1015 330 L957.5 330 L957.5 410 L900 410" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="957.5" y="322" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : N</text>
+<path d="M295 715 L307.5 715 L307.5 715 L320 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="307.5" y="707" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : 0..1</text>
+<path d="M820 715 L832.5 715 L832.5 715 L845 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="832.5" y="707" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : 0..1</text>
+<path d="M820 730 L500.0 730 L500.0 865 L180 865" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="500.0" y="722" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : 0..1</text>
+<path d="M1415 715 L1427.5 715 L1427.5 715 L1440 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1427.5" y="707" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">1 : N</text>
+<path d="M270 292 L907.5 292 L907.5 292 L1545 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="907.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">actor</text>
+<path d="M270 292 L167.5 292 L167.5 292 L65 292" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="167.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">tenant</text>
+<path d="M270 292 L167.5 292 L167.5 715 L65 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="167.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">tenant</text>
+<path d="M1015 292 L540.0 292 L540.0 715 L65 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="540.0" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">engagement</text>
+<path d="M1015 292 L792.5 292 L792.5 715 L570 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="792.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">engagement</text>
+<path d="M530 292 L297.5 292 L297.5 715 L65 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="297.5" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">requester</text>
+<path d="M530 292 L550.0 292 L550.0 715 L570 715" fill="none" stroke="#97A7B9" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="550.0" y="284" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">requester</text>
+<rect x="65" y="250" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="250" width="205" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="65" y="270" width="205" height="11" fill="#4375D3"/>
+<text x="77" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">tenants</text>
+<text x="77" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id</text>
+<text x="77" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">name, status</text>
+<text x="77" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">review_revision</text>
+<rect x="300" y="250" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="300" y="250" width="230" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="300" y="270" width="230" height="11" fill="#4375D3"/>
+<text x="312" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">users</text>
+<text x="312" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="312" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">email, role, status</text>
+<text x="312" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">password_reset_requested_at</text>
+<rect x="555" y="250" width="155" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="555" y="250" width="155" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="555" y="270" width="155" height="11" fill="#4375D3"/>
+<text x="567" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">web_credentials</text>
+<text x="567" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK/FK user_id</text>
+<text x="567" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">password_hash</text>
+<text x="567" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">must_change_password</text>
+<rect x="65" y="390" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="390" width="205" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="65" y="410" width="205" height="11" fill="#4375D3"/>
+<text x="77" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">web_sessions</text>
+<text x="77" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK token_hash</text>
+<text x="77" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK user_id, csrf_hash</text>
+<text x="77" y="483" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">expires_at, revoked_at</text>
+<rect x="300" y="390" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="300" y="390" width="230" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="300" y="410" width="230" height="11" fill="#7959C7"/>
+<text x="312" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">client_provider_settings</text>
+<text x="312" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK/FK user_id · FK tenant_id</text>
+<text x="312" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">provider, model, ownership</text>
+<text x="312" y="483" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">key_envelope, revision</text>
+<rect x="555" y="390" width="155" height="84" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="555" y="390" width="155" height="31" rx="10" fill="#4375D3" stroke="none" stroke-width="0"/>
+<rect x="555" y="410" width="155" height="11" fill="#4375D3"/>
+<text x="567" y="411" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">login_rate_limits</text>
+<text x="567" y="441" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK bucket_hash</text>
+<text x="567" y="462" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">attempts, expires_at</text>
+<rect x="790" y="250" width="225" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="790" y="250" width="225" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="790" y="270" width="225" height="11" fill="#168F8A"/>
+<text x="802" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">engagements</text>
+<text x="802" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="802" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK created_by_user_id</text>
+<text x="802" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">target, status, attestation</text>
+<text x="802" y="364" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">review_revision</text>
+<rect x="1040" y="250" width="205" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1040" y="250" width="205" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="1040" y="270" width="205" height="11" fill="#168F8A"/>
+<text x="1052" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">findings</text>
+<text x="1052" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="1052" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="1052" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">title, state, severity</text>
+<rect x="1270" y="250" width="195" height="84" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1270" y="250" width="195" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="1270" y="270" width="195" height="11" fill="#168F8A"/>
+<text x="1282" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">finding_history</text>
+<text x="1282" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK finding_id</text>
+<text x="1282" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">tenant_id, state, at</text>
+<rect x="790" y="410" width="225" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="790" y="410" width="225" height="31" rx="10" fill="#168F8A" stroke="none" stroke-width="0"/>
+<rect x="790" y="430" width="225" height="11" fill="#168F8A"/>
+<text x="802" y="431" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">audit_events</text>
+<text x="802" y="461" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="802" y="482" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="802" y="503" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">kind, data, ts</text>
+<rect x="1545" y="250" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1545" y="250" width="220" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="1545" y="270" width="220" height="11" fill="#7959C7"/>
+<text x="1557" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">platform_events</text>
+<text x="1557" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK actor_user_id</text>
+<text x="1557" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK tenant_id, action</text>
+<text x="1557" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">subject_id, data, ts</text>
+<rect x="1785" y="250" width="200" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1785" y="250" width="200" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="1785" y="270" width="200" height="11" fill="#7959C7"/>
+<text x="1797" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">provider_settings</text>
+<text x="1797" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK singleton</text>
+<text x="1797" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">model, key_envelope</text>
+<text x="1797" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">updated_at</text>
+<rect x="2005" y="250" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="2005" y="250" width="220" height="31" rx="10" fill="#7959C7" stroke="none" stroke-width="0"/>
+<rect x="2005" y="270" width="220" height="11" fill="#7959C7"/>
+<text x="2017" y="271" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">leads</text>
+<text x="2017" y="301" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id</text>
+<text x="2017" y="322" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">company / contact</text>
+<text x="2017" y="343" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">authorization, status</text>
+<rect x="65" y="690" width="230" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="690" width="230" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="65" y="710" width="230" height="11" fill="#C78228"/>
+<text x="77" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">manual_plan_requests</text>
+<text x="77" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="77" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id, requested_by</text>
+<text x="77" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">intent, scope_snapshot</text>
+<text x="77" y="804" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">expires_at</text>
+<rect x="320" y="690" width="225" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="320" y="690" width="225" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="320" y="710" width="225" height="11" fill="#C78228"/>
+<text x="332" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">manual_plan_decisions</text>
+<text x="332" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="332" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="332" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">decision, reason</text>
+<rect x="570" y="690" width="250" height="126" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="570" y="690" width="250" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="570" y="710" width="250" height="11" fill="#C78228"/>
+<text x="582" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_requests</text>
+<text x="582" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="582" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id, requested_by</text>
+<text x="582" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">action + scope snapshots</text>
+<text x="582" y="804" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">plan_digest, expires_at</text>
+<rect x="845" y="690" width="220" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="845" y="690" width="220" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="845" y="710" width="220" height="11" fill="#C78228"/>
+<text x="857" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_decisions</text>
+<text x="857" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="857" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="857" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">decision, reason</text>
+<rect x="65" y="865" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="65" y="865" width="230" height="31" rx="10" fill="#C78228" stroke="none" stroke-width="0"/>
+<rect x="65" y="885" width="230" height="11" fill="#C78228"/>
+<text x="77" y="886" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">structured_plan_revocations</text>
+<text x="77" y="916" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK request_id</text>
+<text x="77" y="937" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK reviewer_user_id</text>
+<text x="77" y="958" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">reason, created_at</text>
+<rect x="1185" y="690" width="230" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1185" y="690" width="230" height="31" rx="10" fill="#C45C68" stroke="none" stroke-width="0"/>
+<rect x="1185" y="710" width="230" height="11" fill="#C45C68"/>
+<text x="1197" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">agent_sessions*</text>
+<text x="1197" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK tenant_id</text>
+<text x="1197" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">FK engagement_id</text>
+<text x="1197" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">started_by_user_id, status</text>
+<rect x="1440" y="690" width="245" height="105" rx="10" fill="#FFFFFF" stroke="#CAD6E3" stroke-width="1.3" filter="url(#shadow)"/>
+<rect x="1440" y="690" width="245" height="31" rx="10" fill="#C45C68" stroke="none" stroke-width="0"/>
+<rect x="1440" y="710" width="245" height="11" fill="#C45C68"/>
+<text x="1452" y="711" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">plan_approvals*</text>
+<text x="1452" y="741" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">PK id · FK agent_session_id</text>
+<text x="1452" y="762" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">tenant_id, intent, tools</text>
+<text x="1452" y="783" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="start">targets, status, expires_at</text>
+<text x="72" y="1190" fill="#C45C68" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">* Schema-only execution artifacts; not wired to web execution.</text>
+<text x="72" y="1225" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="400" text-anchor="start">RLS protects tenant-scoped tables for the runtime role. `veyra_ops_runtime` is server-only and BYPASSRLS.</text>
+<text x="72" y="1260" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="400" text-anchor="start">Events/history are append-only in normal application paths. Platform settings/leads are global records.</text>
+<text x="72" y="1300" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="400" text-anchor="start">Composite tenant foreign keys bind tenant-owned rows. Provider secrets are stored as encrypted envelopes.</text>
+<rect x="72" y="1350" width="124" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="134.0" y="1370" fill="#4375D3" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">PK PRIMARY KEY</text>
+<rect x="250" y="1350" width="124" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="312.0" y="1370" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">FK FOREIGN KEY</text>
+<rect x="430" y="1350" width="159" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="509.5" y="1370" fill="#7959C7" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">TENANT-SCOPED / RLS</text>
+<rect x="700" y="1350" width="166" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="783.0" y="1370" fill="#C78228" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">GLOBAL PLATFORM DATA</text>
+</svg>

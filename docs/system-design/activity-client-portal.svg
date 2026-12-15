@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1550" viewBox="0 0 1700 1550">
+<defs><marker id="arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#8091A7"/></marker><marker id="arrowTeal" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#168F8A"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#26384D" flood-opacity=".08"/></filter></defs>
+<rect width="100%" height="100%" fill="#F3F6FA"/>
+<text x="64" y="48" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">VEYRA / SYSTEM DESIGN</text>
+<text x="64" y="102" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="38" font-weight="700">Activity · client portal and account recovery</text>
+<text x="64" y="136" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="17">Authentication gates every route; reset requests are visible to admins and handled without choosing a password for the client.</text>
+<line x1="64" y1="162" x2="1636" y2="162" stroke="#DDE5EE" stroke-width="1.5"/>
+<rect x="55" y="190" width="365" height="1280" rx="16" fill="#FFFFFF" stroke="#DDE5EE" stroke-width="1.2"/>
+<rect x="55" y="190" width="365" height="48" rx="16" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<rect x="55" y="222" width="365" height="16" fill="#EAF1F7"/>
+<text x="73" y="221" fill="#4375D3" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">CLIENT / ADMIN</text>
+<rect x="430" y="190" width="365" height="1280" rx="16" fill="#FFFFFF" stroke="#DDE5EE" stroke-width="1.2"/>
+<rect x="430" y="190" width="365" height="48" rx="16" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<rect x="430" y="222" width="365" height="16" fill="#EAF1F7"/>
+<text x="448" y="221" fill="#4375D3" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">PORTAL UI</text>
+<rect x="805" y="190" width="365" height="1280" rx="16" fill="#FFFFFF" stroke="#DDE5EE" stroke-width="1.2"/>
+<rect x="805" y="190" width="365" height="48" rx="16" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<rect x="805" y="222" width="365" height="16" fill="#EAF1F7"/>
+<text x="823" y="221" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">PLATFORM API</text>
+<rect x="1180" y="190" width="365" height="1280" rx="16" fill="#FFFFFF" stroke="#DDE5EE" stroke-width="1.2"/>
+<rect x="1180" y="190" width="365" height="48" rx="16" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<rect x="1180" y="222" width="365" height="16" fill="#EAF1F7"/>
+<text x="1198" y="221" fill="#C78228" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">OPERATIONS DB</text>
+<ellipse cx="235" cy="290" rx="95.0" ry="24.0" fill="#E9F5F3" stroke="#168F8A" stroke-width="2"/>
+<text x="235" y="295" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Start / open portal</text>
+<rect x="105.0" y="334.0" width="260" height="62" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="235" y="370" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Enter credentials</text>
+<rect x="477.5" y="334.0" width="275" height="62" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="615" y="370" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Submit sign-in form</text>
+<rect x="840.0" y="334.0" width="290" height="62" rx="12" fill="#FFFFFF" stroke="#168F8A" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="985" y="370" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Verify hash + account status</text>
+<rect x="1215.0" y="334.0" width="290" height="62" rx="12" fill="#FFFFFF" stroke="#C78228" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="1360" y="370" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Read credentials / status</text>
+<polygon points="985,420.0 1100.0,465 985,510.0 870.0,465" fill="#FFF8E9" stroke="#C78228" stroke-width="2" filter="url(#shadow)"/>
+<text x="985" y="470.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Valid account?</text>
+<rect x="495.0" y="436.0" width="240" height="58" rx="12" fill="#FFFFFF" stroke="#C45C68" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="615" y="470" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Show generic error</text>
+<polygon points="985,538.0 1120.0,575 985,612.0 850.0,575" fill="#FFF8E9" stroke="#C78228" stroke-width="2" filter="url(#shadow)"/>
+<text x="985" y="580.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">must_change_password?</text>
+<rect x="477.5" y="540.0" width="275" height="70" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="615" y="580" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Mandatory change form</text>
+<rect x="840.0" y="645.0" width="290" height="70" rx="12" fill="#FFFFFF" stroke="#168F8A" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="985" y="685" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Hash new password; clear flag</text>
+<rect x="1215.0" y="645.0" width="290" height="70" rx="12" fill="#FFFFFF" stroke="#C78228" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="1360" y="685" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Update credential + revoke session</text>
+<rect x="110.0" y="761.0" width="250" height="68" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="235" y="800" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Sign in again</text>
+<rect x="475.0" y="761.0" width="280" height="68" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="615" y="800" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Open role-appropriate workspace</text>
+<rect x="95.0" y="896.0" width="280" height="68" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="235" y="935" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Request reset assistance</text>
+<rect x="840.0" y="896.0" width="290" height="68" rx="12" fill="#FFFFFF" stroke="#168F8A" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="985" y="935" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Store timestamp + audit event</text>
+<rect x="1215.0" y="896.0" width="290" height="68" rx="12" fill="#FFFFFF" stroke="#C78228" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="1360" y="935" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Persist user request timestamp</text>
+<rect x="95.0" y="1042.0" width="280" height="76" rx="12" fill="#FFFFFF" stroke="#7959C7" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="235" y="1076" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Admin triggers reset</text>
+<text x="235" y="1094" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">(no password supplied)</text>
+<rect x="475.0" y="1046.0" width="280" height="68" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="615" y="1085" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Show pending request on seat</text>
+<rect x="840.0" y="1042.0" width="290" height="76" rx="12" fill="#FFFFFF" stroke="#7959C7" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="985" y="1085" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Set must-change; clear request</text>
+<rect x="1215.0" y="1042.0" width="290" height="76" rx="12" fill="#FFFFFF" stroke="#C78228" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="1360" y="1085" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Revoke sessions + append event</text>
+<rect x="95.0" y="1207.0" width="280" height="66" rx="12" fill="#FFFFFF" stroke="#4375D3" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="235" y="1245" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Next login with existing password</text>
+<rect x="840.0" y="1206.0" width="290" height="68" rx="12" fill="#FFFFFF" stroke="#168F8A" stroke-width="1.7" filter="url(#shadow)"/>
+<text x="985" y="1245" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Create session with change-required state</text>
+<line x1="235" y1="314" x2="235" y2="334" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="365" y1="365" x2="477" y2="365" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="752" y1="365" x2="840" y2="365" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1130" y1="365" x2="1215" y2="365" stroke="#C78228" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1360" y1="400" x2="985" y2="420" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="870" y1="465" x2="735" y2="465" stroke="#C45C68" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="615" y1="494" x2="615" y2="540" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="985" y1="510" x2="985" y2="530" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="870" y1="575" x2="752" y2="575" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="752" y1="575" x2="840" y2="680" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="985" y1="620" x2="985" y2="645" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1130" y1="680" x2="1215" y2="680" stroke="#C78228" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1215" y1="715" x2="1130" y2="715" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="615" y1="829" x2="615" y2="895" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="365" y1="930" x2="840" y2="930" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1130" y1="930" x2="1215" y2="930" stroke="#C78228" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="365" y1="1080" x2="477" y2="1080" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="752" y1="1080" x2="840" y2="1080" stroke="#7959C7" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1130" y1="1080" x2="1215" y2="1080" stroke="#C78228" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="235" y1="1118" x2="235" y2="1205" stroke="#4375D3" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="365" y1="1240" x2="840" y2="1240" stroke="#168F8A" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M1120 575 L1145 575 L1145 735 L770 735 L770 795 L755 795" fill="none" stroke="#4375D3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M840 1240 L790 1240 L790 575 L752 575" fill="none" stroke="#7959C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1215 948 L1188 948 L1188 1010 L755 1010 L755 1080" fill="none" stroke="#168F8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="1400" width="264" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="200.0" y="1420" fill="#C45C68" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">ALT: INVALID LOGIN → GENERIC ERROR</text>
+<rect x="430" y="1400" width="215" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="537.5" y="1420" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">RESET REQUEST IS IDEMPOTENT</text>
+<rect x="825" y="1400" width="187" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="918.5" y="1420" fill="#C78228" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">NO EMAIL OR RESET TOKEN</text>
+<rect x="1210" y="1400" width="215" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="1317.5" y="1420" fill="#C45C68" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">WEB TOOL EXECUTION DISABLED</text>
+</svg>

@@ -33,6 +33,8 @@ records evidence-backed findings, and refuses anything outside the engagement yo
 
 VEYRA is an **AI-assisted penetration-testing agent** built around controlled security workflows.
 
+System architecture diagrams for the CLI, web portal, authentication, and PostgreSQL schema are in [`docs/system-design/`](docs/system-design/README.md). They include use-case, sequence, class/component, activity, and ER diagrams; standalone SVGs can be imported into Figma.
+
 It combines:
 
 * AI-assisted security reasoning

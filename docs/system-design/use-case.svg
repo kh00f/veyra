@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1190" viewBox="0 0 1800 1190">
+<defs><marker id="arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#8091A7"/></marker><marker id="arrowTeal" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#168F8A"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#26384D" flood-opacity=".08"/></filter></defs>
+<rect width="100%" height="100%" fill="#F3F6FA"/>
+<text x="64" y="48" fill="#168F8A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">VEYRA / SYSTEM DESIGN</text>
+<text x="64" y="102" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="38" font-weight="700">Use-case map</text>
+<text x="64" y="136" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="17">Actors and capabilities across the local CLI and the web portal.</text>
+<line x1="64" y1="162" x2="1736" y2="162" stroke="#DDE5EE" stroke-width="1.5"/>
+<rect x="350" y="200" width="1090" height="820" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="350" y="200" width="1090" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M350 230 v-12 q0-18 18-18 h1054 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="350" y="200" width="5" height="48" rx="2.5" fill="#168F8A"/>
+<text x="370" y="231" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">VEYRA SYSTEM</text>
+<text x="1422" y="230" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="600" text-anchor="end">WEB + LOCAL CLI</text>
+<rect x="385" y="265" width="635" height="700" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="385" y="265" width="635" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M385 295 v-12 q0-18 18-18 h599 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="385" y="265" width="5" height="48" rx="2.5" fill="#4375D3"/>
+<text x="405" y="296" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">WEB PORTAL</text>
+<rect x="1045" y="265" width="365" height="700" rx="18" fill="#FFFFFF" stroke="#DCE5EF" stroke-width="1.4" filter="url(#shadow)"/>
+<rect x="1045" y="265" width="365" height="48" rx="18" fill="#EAF1F7" stroke="none" stroke-width="0"/>
+<path d="M1045 295 v-12 q0-18 18-18 h329 q18 0 18 18 v12" fill="#EAF1F7"/>
+<rect x="1045" y="265" width="5" height="48" rx="2.5" fill="#7959C7"/>
+<text x="1065" y="296" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">LOCAL CLI</text>
+<ellipse cx="680" cy="360" rx="110.0" ry="32.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="365.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Sign in / sign out</text>
+<ellipse cx="680" cy="490" rx="120.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="495.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Change password / request reset</text>
+<ellipse cx="680" cy="635" rx="120.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="640.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Submit scope / use assistant</text>
+<ellipse cx="680" cy="790" rx="125.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="795.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Manage provider / export CLI</text>
+<ellipse cx="680" cy="915" rx="110.0" ry="32.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="920.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Review findings / reports</text>
+<ellipse cx="1225" cy="370" rx="125.0" ry="32.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="375.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Create local engagement</text>
+<ellipse cx="1225" cy="505" rx="130.0" ry="36.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="510.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Confirm each action</text>
+<ellipse cx="1225" cy="650" rx="125.0" ry="32.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="655.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Run scoped CLI tools</text>
+<ellipse cx="1225" cy="790" rx="130.0" ry="35.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="795.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Record findings + audit</text>
+<circle cx="150" cy="355" r="15" fill="#FFFFFF" stroke="#4375D3" stroke-width="3"/>
+<line x1="150" y1="370" x2="150" y2="410" stroke="#4375D3" stroke-width="3"/>
+<line x1="126" y1="386" x2="174" y2="386" stroke="#4375D3" stroke-width="3"/>
+<line x1="150" y1="410" x2="129" y2="435" stroke="#4375D3" stroke-width="3"/>
+<line x1="150" y1="410" x2="171" y2="435" stroke="#4375D3" stroke-width="3"/>
+<text x="150" y="463" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Client</text>
+<circle cx="150" cy="700" r="15" fill="#FFFFFF" stroke="#7959C7" stroke-width="3"/>
+<line x1="150" y1="715" x2="150" y2="755" stroke="#7959C7" stroke-width="3"/>
+<line x1="126" y1="731" x2="174" y2="731" stroke="#7959C7" stroke-width="3"/>
+<line x1="150" y1="755" x2="129" y2="780" stroke="#7959C7" stroke-width="3"/>
+<line x1="150" y1="755" x2="171" y2="780" stroke="#7959C7" stroke-width="3"/>
+<text x="150" y="808" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Local CLI operator</text>
+<circle cx="1620" cy="355" r="15" fill="#FFFFFF" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="370" x2="1620" y2="410" stroke="#C78228" stroke-width="3"/>
+<line x1="1596" y1="386" x2="1644" y2="386" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="410" x2="1599" y2="435" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="410" x2="1641" y2="435" stroke="#C78228" stroke-width="3"/>
+<text x="1620" y="463" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Owner / Admin</text>
+<circle cx="1620" cy="625" r="15" fill="#FFFFFF" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="640" x2="1620" y2="680" stroke="#C78228" stroke-width="3"/>
+<line x1="1596" y1="656" x2="1644" y2="656" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="680" x2="1599" y2="705" stroke="#C78228" stroke-width="3"/>
+<line x1="1620" y1="680" x2="1641" y2="705" stroke="#C78228" stroke-width="3"/>
+<text x="1620" y="733" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Employee / Staff</text>
+<circle cx="1620" cy="895" r="15" fill="#FFFFFF" stroke="#168F8A" stroke-width="3"/>
+<line x1="1620" y1="910" x2="1620" y2="950" stroke="#168F8A" stroke-width="3"/>
+<line x1="1596" y1="926" x2="1644" y2="926" stroke="#168F8A" stroke-width="3"/>
+<line x1="1620" y1="950" x2="1599" y2="975" stroke="#168F8A" stroke-width="3"/>
+<line x1="1620" y1="950" x2="1641" y2="975" stroke="#168F8A" stroke-width="3"/>
+<text x="1620" y="1003" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">LLM Provider</text>
+<line x1="174" y1="385" x2="555" y2="360" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="385" x2="555" y2="490" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="385" x2="555" y2="635" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="385" x2="555" y2="790" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="385" x2="555" y2="915" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="730" x2="1095" y2="370" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="730" x2="1095" y2="505" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="730" x2="1095" y2="650" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="174" y1="730" x2="1095" y2="790" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="385" x2="805" y2="490" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="385" x2="805" y2="790" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="385" x2="805" y2="915" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="655" x2="805" y2="915" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="925" x2="805" y2="635" stroke="#AAB8C8" stroke-width="1.4"/>
+<line x1="1596" y1="925" x2="1095" y2="650" stroke="#AAB8C8" stroke-width="1.4"/>
+<ellipse cx="680" cy="360" rx="110.0" ry="32.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="365.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Sign in / sign out</text>
+<ellipse cx="680" cy="490" rx="120.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="495.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Change password / request reset</text>
+<ellipse cx="680" cy="635" rx="120.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="640.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Submit scope / use assistant</text>
+<ellipse cx="680" cy="790" rx="125.0" ry="35.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="795.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Manage provider / export CLI</text>
+<ellipse cx="680" cy="915" rx="110.0" ry="32.0" fill="#FFFFFF" stroke="#4375D3" stroke-width="2" filter="url(#shadow)"/>
+<text x="680" y="920.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Review findings / reports</text>
+<ellipse cx="1225" cy="370" rx="125.0" ry="32.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="375.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Create local engagement</text>
+<ellipse cx="1225" cy="505" rx="130.0" ry="36.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="510.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Confirm each action</text>
+<ellipse cx="1225" cy="650" rx="125.0" ry="32.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="655.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Run scoped CLI tools</text>
+<ellipse cx="1225" cy="790" rx="130.0" ry="35.0" fill="#FFFFFF" stroke="#7959C7" stroke-width="2" filter="url(#shadow)"/>
+<text x="1225" y="795.0" fill="#18263A" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Record findings + audit</text>
+<rect x="1380" y="1050" width="215" height="28" rx="14" fill="#E8F4F3" stroke="none" stroke-width="0"/>
+<text x="1487.5" y="1070" fill="#C45C68" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">WEB TOOL EXECUTION DISABLED</text>
+<text x="350" y="1080" fill="#63748A" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Web assistant is tool-free. CLI actions are local and individually confirmed.</text>
+</svg>
