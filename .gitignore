@@ -31,6 +31,7 @@ knowledge/cve/index.json
 knowledge/cve/.progress.json
 
 # ── Misc ─────────────────────────────────────────────────
+backups/
 cve-ingest.log
 .env.backup
 .env.testing

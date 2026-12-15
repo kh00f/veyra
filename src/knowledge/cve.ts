@@ -29,32 +29,76 @@ export interface CveEntry extends CveIndexEntry {
 
 let _index: CveIndexEntry[] | null = null;
 const _cache = new Map<string, CveEntry>();
+const CVE_ID = /^CVE-\d{4}-\d{4,}$/i;
+const SEVERITIES = new Set<CveIndexEntry["severity"]>([
+  "None", "Low", "Medium", "High", "Critical",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCveIndexEntry(value: unknown): value is CveIndexEntry {
+  return isRecord(value)
+    && typeof value.id === "string"
+    && CVE_ID.test(value.id)
+    && typeof value.title === "string"
+    && SEVERITIES.has(value.severity as CveIndexEntry["severity"])
+    && (value.score === null || (typeof value.score === "number" && Number.isFinite(value.score)))
+    && Array.isArray(value.products)
+    && value.products.every((product) => typeof product === "string");
+}
+
+/** Validate untrusted on-disk JSON before exposing it to search callers. */
+export function parseCveIndex(value: unknown): CveIndexEntry[] {
+  if (!isRecord(value) || !Array.isArray(value.entries)) return [];
+  return value.entries.filter(isCveIndexEntry);
+}
+
+function isCveEntry(value: unknown, expectedId: string): value is CveEntry {
+  if (!isCveIndexEntry(value)) return false;
+  const fields = value as unknown as Record<string, unknown>;
+  return value.id.toUpperCase() === expectedId
+    && typeof fields.description === "string"
+    && (typeof fields.vector === "string" || fields.vector === null)
+    && typeof fields.published === "string"
+    && typeof fields.modified === "string"
+    && Array.isArray(fields.cpes)
+    && fields.cpes.every((cpe) => typeof cpe === "string")
+    && Array.isArray(fields.references)
+    && fields.references.every((reference) => typeof reference === "string");
+}
 
 export function indexCount(): number {
   return loadIndex().length;
 }
 
 export function loadIndex(): CveIndexEntry[] {
-  if (_index) return _index;
-  if (!existsSync(INDEX_PATH)) return (_index = []);
-  try {
-    const raw = JSON.parse(readFileSync(INDEX_PATH, "utf8"));
-    _index = raw?.entries ?? [];
-  } catch {
-    _index = [];
+  if (_index !== null) return _index;
+
+  let index: CveIndexEntry[] = [];
+  if (existsSync(INDEX_PATH)) {
+    try {
+      index = parseCveIndex(JSON.parse(readFileSync(INDEX_PATH, "utf8")));
+    } catch {
+      index = [];
+    }
   }
-  return _index;
+  _index = index;
+  return index;
 }
 
 export function getCve(id: string): CveEntry | null {
+  if (!CVE_ID.test(id)) return null;
   const norm = id.toUpperCase();
   if (_cache.has(norm)) return _cache.get(norm)!;
   const path = join(ENTRIES_DIR, `${norm}.json`);
   if (!existsSync(path)) return null;
   try {
-    const entry: CveEntry = JSON.parse(readFileSync(path, "utf8"));
-    _cache.set(norm, entry);
-    return entry;
+    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!isCveEntry(value, norm)) return null;
+    _cache.set(norm, value);
+    return value;
   } catch {
     return null;
   }
