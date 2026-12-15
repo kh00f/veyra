@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { createPlatformHandler } from './lib/platform-api.mjs';
+import { loadWebEnvironment } from './lib/server-env.mjs';
 
+const webDirectory = fileURLToPath(new URL('./', import.meta.url));
+const repositoryDirectory = fileURLToPath(new URL('../', import.meta.url));
+const environmentStatus = loadWebEnvironment({ webDirectory, repositoryDirectory });
+if (environmentStatus.missing.length > 0) {
+  console.warn(`Account services disabled; missing server configuration: ${environmentStatus.missing.join(', ')}. See web/.env.example.`);
+}
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 3000, max: 5 }) : null;
 const opsPool = process.env.OPERATIONS_DATABASE_URL ? new Pool({ connectionString: process.env.OPERATIONS_DATABASE_URL, connectionTimeoutMillis: 3000, max: 5 }) : null;

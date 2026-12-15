@@ -16,6 +16,21 @@ npm run dev
 
 The site listens on `0.0.0.0:3000`; set `PORT` to change it. Without the database settings, the landing page and sign-in screen are visible, while lead submission and account APIs return an explicit unavailable response. There are no default credentials or sample accounts.
 
+### Local portal login and Docker PostgreSQL
+
+Starting the web server does not start or discover the database automatically. If the sign-in API says **“Account services are not configured,”** the server did not receive one or more of `DATABASE_URL`, `OPERATIONS_DATABASE_URL`, or `APP_ORIGIN`. For local development, copy `web/.env.example` to `web/.env`, replace the sample database name, ports and passwords with the settings for the **existing** database, then restart `npm run dev`:
+
+```sh
+cd web
+cp .env.example .env
+# Edit .env using the existing database's connection details, then:
+npm run dev
+```
+
+When Node runs directly on your Mac and PostgreSQL is in Docker, connect through the port Docker publishes on the Mac (often `127.0.0.1:5432`). If Node is also in Docker, use the database service/container DNS name and its internal port instead; `localhost` would refer to the web container. `DATABASE_URL` must connect as `veyra_runtime`, and `OPERATIONS_DATABASE_URL` as `veyra_ops_runtime`, both to the same existing database. `APP_ORIGIN` must exactly match the browser origin, usually `http://localhost:3000` for local development. The app loads `web/.env` first and then the repository-root `.env` as a fallback; exported environment variables take precedence. Startup logs list missing variable names only, never their values.
+
+This configuration change does **not** create or migrate the database. Do not rerun migrations, recreate the Docker volume, or run the admin bootstrap to fix this message; those actions can alter or strand existing account data. Preserve the original `VEYRA_PROVIDER_SETTINGS_KEY` if provider keys were already saved. `.env` files are ignored by Git and must never be committed.
+
 An explicitly temporary E2B preview embedded cross-site can opt in to `VEYRA_EMBEDDED_PREVIEW=1` with its exact `https://<port>-<sandbox>.e2b.app` `APP_ORIGIN` and a non-production `NODE_ENV`. This uses Secure, host-only, `SameSite=None; Partitioned` cookies because browsers do not send `SameSite=Strict` cookies inside a cross-site frame. If cookies are blocked entirely, the explicitly enabled preview also returns a session token to browser JavaScript and keeps it in tab-scoped session storage as a fallback. Unlike an HttpOnly cookie, that token is accessible to scripts and is unsuitable for production. Exact-origin and CSRF checks remain enforced; `SameSite=None` is a weaker cross-site setting and this mode must never be used for production or real client data. The application still sends `frame-ancestors 'none'`; this cookie option does not relax embedding policy. Browser support for partitioned cookies and the hosting preview's frame policy are required. Normal deployments keep `SameSite=Strict`.
 
 ## Database and first administrator
