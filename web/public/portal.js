@@ -70,6 +70,12 @@
     const staff = user.role === 'admin' || user.role === 'employee';
     $('#user-email').textContent=user.email; $('#user-role').textContent=staff ? `${user.role.toUpperCase()} / OPERATIONS` : 'CLIENT / ACCOUNT';
     $('#workspace-kind').textContent=staff ? 'OPERATIONS' : 'CLIENT';
+    const resetRequestButton=$('#password-reset-request'),resetRequestStatus=$('#password-reset-request-status');
+    if(user.role==='client'){
+      const requested=!!user.passwordResetRequestedAt;
+      resetRequestButton.disabled=requested;resetRequestButton.textContent=requested?'Request sent':'Request a password reset';
+      resetRequestStatus.textContent=requested?'Your administrator has been notified. They can require a password change without setting your new password.':'If you need help signing in, notify your account administrator. They can require a password change without choosing your new password.';
+    }
     $$('[data-access]').forEach(item => { item.hidden = item.dataset.access !== (staff ? 'staff' : 'client'); });
     $$('.admin-only').forEach(item => { item.hidden = user.role !== 'admin'; });
     go(staff ? 'staff-overview' : 'client-dashboard');
@@ -375,6 +381,13 @@
           if(!confirm(`${next==='suspended'?'Suspend':'Reinstate'} ${seat.email}?${next==='suspended'?' Existing sessions will be revoked.':''}`))return;
           await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/status`,{method:'POST',data:{status:next}});await loadClientSeats(tenant);showMessage('Client seat updated.',true);
         }),next==='suspended'?'row-button danger':'row-button');const actions=[button];
+        if(user.role==='admin'){
+          const reset=btn('Reset password',()=>submit(reset,async()=>{
+            if(!confirm(`Require ${seat.email} to choose a new password at next sign-in? Their current sessions will be revoked. You will not set their new password.`))return;
+            await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/password-reset`,{method:'POST',data:{}});
+            await loadClientSeats(tenant);showMessage(`Password reset required for ${seat.email}; active sessions were revoked.`,true);
+          }),'row-button danger');actions.push(reset);
+        }
         if(user.role==='admin' && seat.ownership!=='client') {
           const assign=btn('Assign OpenRouter',()=>{
             const dialog=make('form','stack');dialog.append(make('p','muted',`Assign a unique OpenRouter key to ${seat.email}. Existing owner-provided keys for this account are replaced.`));
@@ -387,7 +400,8 @@
           if(seat.provider_configured){const disconnect=btn('Disconnect key',()=>submit(disconnect,async()=>{if(!confirm('Disconnect this owner-provided key from VEYRA? It will remain valid at OpenRouter.'))return;await api(`/api/staff/tenants/${tenant.id}/users/${seat.id}/provider/disconnect`,{method:'POST'});await loadClientSeats(tenant);showMessage('Owner key disconnected.',true);}));actions.push(disconnect);}
         }
         const provider=seat.provider_configured?`${seat.provider} / ${seat.model} / ${seat.ownership==='client'?'CLIENT-OWNED':'OWNER-PROVIDED'}`:'NO KEY';
-        container.append(row(seat.email,`CLIENT / ${provider} / CREATED ${formatDate(seat.created_at)}`,seat.status,actions));
+        const resetNotice=seat.password_reset_requested_at?` / PASSWORD RESET REQUESTED ${formatDate(seat.password_reset_requested_at)}`:'';
+        container.append(row(seat.email,`CLIENT / ${provider} / CREATED ${formatDate(seat.created_at)}${resetNotice}`,seat.status,actions));
       });
       $('#client-seats-panel').scrollIntoView({behavior:'smooth',block:'start'});
     }catch(error){errorText(error);}
@@ -436,6 +450,16 @@
     if(!user || user.role!=='client')return;
     if(currentView==='client-provider')loadClientProvider().catch(errorText);
     else if(currentView==='client-agent')loadClientProvider().catch(errorText);
+  });
+  $('#password-reset-request').addEventListener('click',event=>{
+    const button=event.currentTarget;
+    submit(button,async()=>{
+      const result=await api('/api/client/password-reset-request',{method:'POST',data:{}});
+      if(user)user.passwordResetRequestedAt=result.requestedAt;
+      button.disabled=true;button.textContent='Request sent';
+      $('#password-reset-request-status').textContent='Your administrator has been notified. They can require a password change without setting your new password.';
+      showMessage('Password reset request sent to your account administrator.',true);
+    });
   });
   $('#client-provider-form').elements.provider.addEventListener('change',event=>{
     $('#client-provider-form').elements.model.value={openrouter:'openrouter/free',anthropic:'claude-sonnet-4-5',deepseek:'deepseek-chat'}[event.target.value];

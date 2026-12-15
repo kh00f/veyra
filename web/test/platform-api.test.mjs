@@ -65,7 +65,7 @@ before(async () => {
   db=await PGlite.create();
   for (const name of ['001_leads.sql','002_tenant_foundation.sql','004_auth_staff.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.exec('CREATE ROLE veyra_runtime NOINHERIT NOBYPASSRLS; CREATE ROLE veyra_ops_runtime NOINHERIT BYPASSRLS');
-  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql','012_client_provider_settings.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
+  for (const name of ['003_runtime_grants.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql','012_client_provider_settings.sql','013_password_reset.sql']) await db.exec(await readFile(new URL(`../db/${name}`,import.meta.url),'utf8'));
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'admin@example.test','admin')",[adminId]);
   await db.query('INSERT INTO web_credentials (user_id,password_hash,must_change_password) VALUES ($1,$2,false)',[adminId,await hashPassword(adminPassword)]);
   await db.query("INSERT INTO users (id,email,role) VALUES ($1,'employee@example.test','employee')",[employeeId]);
@@ -130,6 +130,36 @@ test('admin provisions isolated clients, who must change initial passwords',asyn
   clientA=await changeTemporary('a@example.test');clientB=await changeTemporary('b@example.test');
   assert.equal((await call('/api/staff/tenants',{session:clientA})).response.status,403);
   assert.equal((await call('/api/client/engagements',{session:admin})).response.status,403);
+});
+
+test('client password-reset requests notify admins; admin reset revokes sessions and enforces a new password',async()=>{
+  const created=await call(`/api/staff/tenants/${tenantA}/users`,{method:'POST',session:admin,data:{email:'reset@example.test',initialPassword:'temporary-password-123',providerModel:'fixture/model',providerKey:'fixture-key-reset@example.test'}});
+  assert.equal(created.response.status,201);const resetUserId=created.data.user.id;
+  const resetClient=await changeTemporary('reset@example.test');
+  assert.equal((await call('/api/client/password-reset-request',{method:'POST',session:resetClient,csrf:false,data:{}})).response.status,403);
+  const request=await call('/api/client/password-reset-request',{method:'POST',session:resetClient,data:{}});
+  assert.equal(request.response.status,200);assert.equal(request.data.requested,true);assert.ok(request.data.requestedAt);
+  const seats=(await call(`/api/staff/tenants/${tenantA}/users`,{session:admin})).data.users;
+  assert.equal(seats.find(seat=>seat.id===resetUserId).password_reset_requested_at,request.data.requestedAt);
+  const repeated=await call('/api/client/password-reset-request',{method:'POST',session:resetClient,data:{}});
+  assert.equal(repeated.response.status,200);assert.equal(repeated.data.requestedAt,request.data.requestedAt);
+  const employee=await login('employee@example.test','employee-secure-password');
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${resetUserId}/password-reset`,{method:'POST',session:employee.session,data:{}})).response.status,403);
+  const activeSession=await login('reset@example.test','changed-password-456');assert.equal(activeSession.response.status,200);
+  assert.equal((await call(`/api/staff/tenants/${tenantA}/users/${resetUserId}/password-reset`,{method:'POST',session:admin,data:{newPassword:'owner-must-not-set-this'}})).response.status,400);
+  const reset=await call(`/api/staff/tenants/${tenantA}/users/${resetUserId}/password-reset`,{method:'POST',session:admin,data:{}});
+  assert.equal(reset.response.status,200);
+  assert.equal((await call('/api/auth/me',{session:resetClient})).response.status,401);
+  assert.equal((await call('/api/auth/me',{session:activeSession.session})).response.status,401);
+  const cleared=(await call(`/api/staff/tenants/${tenantA}/users`,{session:admin})).data.users.find(seat=>seat.id===resetUserId);
+  assert.equal(cleared.password_reset_requested_at,null);
+  const oldPassword=await login('reset@example.test','changed-password-456');
+  assert.equal(oldPassword.response.status,200);assert.equal(oldPassword.data.mustChangePassword,true);
+  assert.equal((await call('/api/client/engagements',{session:oldPassword.session})).response.status,403);
+  const changed=await call('/api/auth/change-password',{method:'POST',session:oldPassword.session,data:{currentPassword:'changed-password-456',newPassword:'new-personal-password-789'}});
+  assert.equal(changed.response.status,200);
+  const signedIn=await login('reset@example.test','new-personal-password-789');
+  assert.equal(signedIn.response.status,200);assert.equal(signedIn.data.mustChangePassword,false);
 });
 
 test('OpenRouter settings are admin-only, encrypted, audited and never returned',async()=>{

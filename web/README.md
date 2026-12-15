@@ -63,6 +63,7 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/009_structured_plan_revi
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/010_provider_settings.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/011_review_revisions.sql
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/012_client_provider_settings.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/013_password_reset.sql
 ```
 
 Structured plan reviews created before migration 011 become permanently stale because their historical scope and tenant revisions cannot be proven. Submit new reviews if needed. These records are still preparation only and do not authorize execution.
@@ -82,7 +83,7 @@ With the migrations and roles in place, create the first administrator from a tr
 OPERATIONS_DATABASE_URL="$OPERATIONS_DATABASE_URL" node scripts/bootstrap-admin.mjs admin@example.com
 ```
 
-The bootstrap prompts twice for a password without echo; passwords are not passed in command arguments. Use a strong unique password of at least 12 characters. Bootstrap is serialized and refuses to run if any administrator exists. This first password is the administrator's chosen password and is not automatically marked temporary. After signing in at `/portal`, an administrator can provision an organization and initial client seat, add seats, and provision staff employees from Staff accounts. Deliver temporary credentials through a separate secure channel; each client must change the password before accessing their workspace. No email delivery, password reset, administrator management UI, or recovery workflow is implemented.
+The bootstrap prompts twice for a password without echo; passwords are not passed in command arguments. Use a strong unique password of at least 12 characters. Bootstrap is serialized and refuses to run if any administrator exists. This first password is the administrator's chosen password and is not automatically marked temporary. After signing in at `/portal`, an administrator can provision an organization and initial client seat, add seats, and provision staff employees from Staff accounts. Deliver temporary credentials through a separate secure channel; each client must change the password before accessing their workspace. Client users can request password-reset help from their account page; the request appears on that client seat in the administrator's Client accounts view. An administrator-triggered reset revokes all active sessions and requires the client to set a new password at the next sign-in; the administrator never sets or receives that password. The portal does not send email notifications.
 
 ## Working reports
 

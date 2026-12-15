@@ -122,7 +122,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
   async function session(req) {
     const credential = sessionCredential(req); if (!credential) return null;
     return ops.transaction(async db => {
-      const row = (await db.query(`SELECT u.id,u.tenant_id,u.email,u.role,u.status,c.must_change_password,s.csrf_hash
+      const row = (await db.query(`SELECT u.id,u.tenant_id,u.email,u.role,u.status,u.password_reset_requested_at,c.must_change_password,s.csrf_hash
         FROM web_sessions s JOIN users u ON u.id=s.user_id JOIN web_credentials c ON c.user_id=u.id
         LEFT JOIN tenants t ON t.id=u.tenant_id
         WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
@@ -177,7 +177,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
       }
       if (path === '/api/auth/me' && req.method === 'GET') {
         const actor = await requireActor(req,{allowPasswordChange:true});
-        reply(res,200,{user:{id:actor.id,email:actor.email,role:actor.role,tenantId:actor.tenant_id,mustChangePassword:actor.must_change_password}}); return true;
+        reply(res,200,{user:{id:actor.id,email:actor.email,role:actor.role,tenantId:actor.tenant_id,mustChangePassword:actor.must_change_password,passwordResetRequestedAt:actor.password_reset_requested_at}}); return true;
       }
       if (path === '/api/auth/logout' && req.method === 'POST') {
         const actor = await requireActor(req,{allowPasswordChange:true,write:true}); await body(req);
@@ -204,6 +204,18 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
       }
       if (path.startsWith('/api/client/')) {
         const actor = await requireActor(req,{roles:['client'],write:req.method === 'POST'});
+        if (path === '/api/client/password-reset-request' && req.method === 'POST') {
+          const input=await body(req);
+          if(Object.keys(input).length)fail(400,'Invalid password reset request.');
+          const requestedAt=await ops.transaction(async db=>{
+            const changed=(await db.query("UPDATE users SET password_reset_requested_at=now() WHERE id=$1 AND tenant_id=$2 AND role='client' AND status='active' AND password_reset_requested_at IS NULL RETURNING password_reset_requested_at",[actor.id,actor.tenant_id])).rows[0];
+            const client=changed || (await db.query("SELECT password_reset_requested_at FROM users WHERE id=$1 AND tenant_id=$2 AND role='client' AND status='active'",[actor.id,actor.tenant_id])).rows[0];
+            if(!client)fail(404,'Client account not found.');
+            if(changed)await event(db,actor.id,'password_reset.requested',actor.tenant_id,actor.id,{requestedAt:changed.password_reset_requested_at});
+            return client.password_reset_requested_at;
+          });
+          reply(res,200,{requested:true,requestedAt});return true;
+        }
         const repo = createTenantRepository(tenantPool,{tenantId:actor.tenant_id,userId:actor.id});
         if (path === '/api/client/engagements' && req.method === 'GET') { reply(res,200,{engagements:await repo.listEngagements()}); return true; }
         if (path === '/api/client/engagements' && req.method === 'POST') {
@@ -563,7 +575,7 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
           const tid=uuid(seat[1]);
           const users=await ops.transaction(async db => {
             if (!(await db.query('SELECT id FROM tenants WHERE id=$1',[tid])).rows.length) fail(404,'Tenant not found.');
-            return (await db.query("SELECT u.id,u.email,u.status,u.created_at,p.provider,p.model,p.ownership,(p.key_envelope IS NOT NULL) AS provider_configured FROM users u LEFT JOIN client_provider_settings p ON p.user_id=u.id AND p.tenant_id=u.tenant_id WHERE u.tenant_id=$1 AND u.role='client' ORDER BY u.created_at DESC,u.id LIMIT 500",[tid])).rows;
+            return (await db.query("SELECT u.id,u.email,u.status,u.created_at,u.password_reset_requested_at,p.provider,p.model,p.ownership,(p.key_envelope IS NOT NULL) AS provider_configured FROM users u LEFT JOIN client_provider_settings p ON p.user_id=u.id AND p.tenant_id=u.tenant_id WHERE u.tenant_id=$1 AND u.role='client' ORDER BY u.created_at DESC,u.id LIMIT 500",[tid])).rows;
           }); reply(res,200,{users}); return true;
         }
         if (seat && req.method === 'POST') {
@@ -602,6 +614,22 @@ export function createPlatformHandler({ tenantPool, opsPool, appOrigin, embedded
             if(!tenant||!client)fail(404,'Active client not found.');
             await saveOwnerKey(db,tid,uid,config);await event(db,actor.id,'owner_provider.assign',tid,uid,{provider:config.provider,model:config.model});
           });reply(res,200,{ok:true});return true;
+        }
+        const clientReset=path.match(/^\/api\/staff\/tenants\/([0-9a-f-]+)\/users\/([0-9a-f-]+)\/password-reset$/i);
+        if(clientReset && req.method==='POST') {
+          if(actor.role!=='admin')fail(403,'Administrator permission required.');
+          const tid=uuid(clientReset[1]),uid=uuid(clientReset[2]),input=await body(req);
+          if(Object.keys(input).length)fail(400,'Invalid password reset request.');
+          await ops.transaction(async db=>{
+            const client=(await db.query("SELECT id FROM users WHERE tenant_id=$1 AND id=$2 AND role='client' AND status='active' FOR UPDATE",[tid,uid])).rows[0];
+            if(!client)fail(404,'Active client not found.');
+            const changed=await db.query('UPDATE web_credentials SET must_change_password=true,updated_at=now() WHERE user_id=$1',[uid]);
+            if(!changed.rowCount)fail(404,'Client credential not found.');
+            await db.query('UPDATE web_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[uid]);
+            await db.query('UPDATE users SET password_reset_requested_at=NULL WHERE id=$1',[uid]);
+            await event(db,actor.id,'password_reset.admin_triggered',tid,uid,{});
+          });
+          reply(res,200,{ok:true});return true;
         }
         const clientStatus=path.match(/^\/api\/staff\/tenants\/([0-9a-f-]+)\/users\/([0-9a-f-]+)\/status$/i);
         if (clientStatus && req.method === 'POST') {

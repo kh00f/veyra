@@ -24,7 +24,7 @@ test('disposable PostgreSQL: migrations, real roles, authentication, isolation a
     const runtimePass=randomBytes(24).toString('hex'),opsPass=randomBytes(24).toString('hex');
     await admin.query(`CREATE ROLE veyra_runtime LOGIN NOINHERIT NOBYPASSRLS PASSWORD '${runtimePass}'`);
     await admin.query(`CREATE ROLE veyra_ops_runtime LOGIN NOINHERIT BYPASSRLS PASSWORD '${opsPass}'`);
-    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql','012_client_provider_settings.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
+    for(const file of ['001_leads.sql','002_tenant_foundation.sql','003_runtime_grants.sql','004_auth_staff.sql','005_operations_grants.sql','006_engagement_attestation.sql','007_staff_management.sql','008_manual_plan_reviews.sql','009_structured_plan_reviews.sql','010_provider_settings.sql','011_review_revisions.sql','012_client_provider_settings.sql','013_password_reset.sql']) await admin.query(await readFile(new URL(`../db/${file}`,import.meta.url),'utf8'));
     function roleUrl(user,password) {const url=new URL(connectionString);url.username=user;url.password=password;return url.toString();}
     tenantPool=new pg.Pool({connectionString:roleUrl('veyra_runtime',runtimePass)});opsPool=new pg.Pool({connectionString:roleUrl('veyra_ops_runtime',opsPass)});
     const adminId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', password='admin-test-password-123';
