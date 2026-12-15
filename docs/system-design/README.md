@@ -110,15 +110,15 @@ sequenceDiagram
   Note over Client,API: Existing client sessions now fail authentication.
   Client->>Portal: Sign in using the existing password
   Portal->>API: POST /api/auth/login
-  API->>DB: Verify existing hash; create new session
+  API->>DB: Verify existing hash, then create new session
   DB-->>API: must_change_password = true
   API-->>Portal: Login accepted, password change required
   Portal-->>Client: Show mandatory change-password screen
   Client->>Portal: Submit current + new password
   Portal->>API: POST /api/auth/change-password (CSRF)
-  API->>DB: Replace password hash; clear must_change_password
-  API->>DB: Revoke session; append auth.password_change event
-  API-->>Portal: Password changed; session cleared
+  API->>DB: Replace password hash, clear must_change_password
+  API->>DB: Revoke session, append auth.password_change event
+  API-->>Portal: Password changed, session cleared
   Client->>Portal: Sign in with new password
   Portal->>API: POST /api/auth/login
   API-->>Portal: Normal authenticated session
@@ -221,14 +221,14 @@ classDiagram
 ```mermaid
 flowchart TD
   start([Open portal]) --> credentials[Enter email and password]
-  credentials --> login[POST login; verify password and account status]
+  credentials --> login[POST login, verify password and account status]
   login --> valid{Credentials and account valid?}
   valid -- No --> rejected[Show generic sign-in error]
   rejected --> credentials
   valid -- Yes --> mustChange{must_change_password?}
   mustChange -- Yes --> force[Require current and new password]
-  force --> change[Verify current password; replace hash]
-  change --> clear[Clear must-change flag; revoke session]
+  force --> change[Verify current password, replace hash]
+  change --> clear[Clear change-required flag and revoke session]
   clear --> credentials
   mustChange -- No --> clientRole{Role?}
   clientRole -- Client --> clientHome[Client workspace]
@@ -243,19 +243,20 @@ flowchart TD
   export --> archive[Download client-owned provider package]
   clientRole -- Employee / Admin --> staffHome[Operations workspace]
   staffHome --> adminChoice{Admin action}
-  adminChoice -- Reset client --> reset[Require next-login change; revoke all sessions]
+  adminChoice -- Reset client --> reset[Require next-login change, revoke all sessions]
   adminChoice -- Provision / suspend --> account[Manage users and organizations]
   adminChoice -- Review --> reviews[Review engagement / plan / lead records]
   staffHome --> reports[Read findings and reports]
-  reset --> requestQueued
-  end([End])
-  wait --> end
-  chat --> end
-  key --> end
-  archive --> end
-  account --> end
-  reviews --> end
-  reports --> end
+  requestQueued --> adminChoice
+  reset --> credentials
+  finish([End])
+  wait --> finish
+  chat --> finish
+  key --> finish
+  archive --> finish
+  account --> finish
+  reviews --> finish
+  reports --> finish
 ```
 
 ## 5. Database ER diagram
